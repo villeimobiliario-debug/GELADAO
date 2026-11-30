@@ -5,6 +5,7 @@ import {supabase as sb} from './supabase';
 import StockPage from './StockPage';
 import {QRCodeSVG} from 'qrcode.react';
 import {buildPixPayload} from './pix';
+import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
 
 type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'config';
 type Staff={user_id:string;role:'admin'|'operador';active:boolean;display_name:string};
@@ -405,7 +406,8 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
 function App(){
  const [user,setUser]=useState<User|null>(null),[authReady,setAuthReady]=useState(false);
  const [staff,setStaff]=useState<Staff|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false);
- const [authMode,setAuthMode]=useState<'login'|'forgot'|'recovery'>(new URLSearchParams(window.location.search).get('recover')==='1'?'recovery':'login');
+ const [invalidRecoveryLink]=useState(()=>recoveryLinkError(window.location.search,window.location.hash));
+ const [authMode,setAuthMode]=useState<'login'|'forgot'|'recovery'>(()=>invalidRecoveryLink?'forgot':new URLSearchParams(window.location.search).get('recover')==='1'?'recovery':'login');
  const [newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
  const [page,setPage]=useState<Page>('dashboard'),[menu,setMenu]=useState(false),[mobile,setMobile]=useState(false),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false);
  const [staffMembers,setStaffMembers]=useState<Staff[]>([]),[memberEmail,setMemberEmail]=useState(''),[memberRole,setMemberRole]=useState('operador'),[memberActive,setMemberActive]=useState(true);
@@ -452,6 +454,11 @@ function App(){
   if(e.data)setSettings(e.data as Settings);
   if((d.data||[]).length>=5000)setNotice('Relatórios limitados aos últimos 5.000 pedidos. Consulte um administrador para exportação completa.');
  }catch(err){showError(err)}finally{setLoading(false)}},[]);
+ useEffect(()=>{
+  if(!invalidRecoveryLink)return;
+  setNotice(invalidRecoveryLink);
+  window.history.replaceState(null,'',window.location.pathname);
+ },[invalidRecoveryLink]);
  useEffect(()=>{void sb.auth.getUser().then(({data})=>{setUser(data.user);setAuthReady(true)}).catch(err=>{showError(err);setAuthReady(true)});
  const {data:{subscription}}=sb.auth.onAuthStateChange((event,session)=>{
   setUser(session?.user||null);
@@ -525,10 +532,9 @@ function App(){
   if(!address){setNotice('Informe o e-mail cadastrado.');return}
   setBusy(true);setNotice('');
   try{
-   const redirectTo=window.location.origin+'/?recover=1';
-   const {error}=await sb.auth.resetPasswordForEmail(address,{redirectTo});
+   const {error}=await sb.auth.resetPasswordForEmail(address,{redirectTo:PASSWORD_RECOVERY_REDIRECT});
    if(error)throw error;
-   setNotice('Se este e-mail estiver cadastrado, você receberá um link de recuperação. Verifique também o spam.');
+   setNotice('Se este e-mail estiver cadastrado, você receberá um link de recuperação. Abra apenas o mais recente; confira também o spam.');
   }catch(error){showError(error)}finally{setBusy(false)}
  }
  async function saveRecoveredPassword(e:FormEvent){
