@@ -2896,3 +2896,26 @@ thead th{background:#fbfcfe}
  .counter-pix-check{font-size:14px}
  .settings-pix-grid{grid-template-columns:1fr}
 }
+
+/* PDV Balcão: dica contextual do Enter para pagamento quando a busca está vazia. */
+.counter-terminal .counter-search-payment-hint{
+ margin:10px 0 2px;
+ color:#174e96;
+ background:#eef5ff;
+ border:1px solid #c7dbf6;
+ border-radius:9px;
+ padding:9px 12px;
+ font-size:14px;
+ font-weight:730;
+ line-height:1.4;
+}
+.counter-search-payment-hint kbd{
+ display:inline-block;
+ padding:2px 7px;
+ font-size:13px;
+ font-weight:850;
+ color:#123f87;
+ border:1px solid #9cbbea;
+ border-radius:5px;
+ background:#fff;
+}
