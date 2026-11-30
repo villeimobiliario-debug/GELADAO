@@ -66,3 +66,14 @@ o token pode ser consumido antes da abertura pelo usuário. Solicite um novo e-m
 use somente o mais recente e abra-o uma vez. Não compartilhe links com tokens.
 A aplicação trata URLs com `error_code=otp_expired` e apresenta uma opção para
 solicitar outro link, mas não consegue alterar as configurações do Auth via frontend.
+
+## Exclusão de vendas finalizadas e testes (administrador)
+- Em **Relatórios → Histórico de vendas**, use **Excluir** na linha ou selecione várias e clique **Excluir selecionadas** (até 100 por vez).
+- Confirme digitando `EXCLUIR N` (N é a quantidade de vendas selecionadas).
+- A operação chama `public.exclude_test_orders(jsonb)`, exclusiva do administrador.
+- A exclusão é **lógica e auditada**: o registro recebe status `cancelled`, sai do histórico normal, dos indicadores e dos relatórios CSV, mas permanece disponível em **Ver canceladas** e nos eventos de auditoria.
+- Estoque controlado vendido é devolvido pela rotina existente `cancel_order`.
+- Vendas fiadas ainda não recebidas são desvinculadas do saldo devedor; vendas fiadas **com recebimentos já distribuídos são bloqueadas**, exigindo conciliação manual.
+- Exclusão em lote é transacional: se uma venda falhar ou sofrer alteração de versão, nenhuma é alterada no lote.
+- A exclusão não devolve dinheiro ao cliente, não estorna Pix nem cartão e não altera liquidação externa.
+- Não apagar pedidos diretamente via SQL; usar exclusivamente a função transacional.
