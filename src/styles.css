@@ -2945,3 +2945,13 @@ thead th{background:#fbfcfe}
  font-size:17px;
  font-weight:900;
 }
+
+/* Balcão: feedback positivo ao reiniciar automaticamente após venda concluída. */
+.counter-terminal .counter-success{
+ background:#e9f8f0;
+ border:1px solid #aedfc2;
+ color:#176442;
+ font-size:15px;
+ font-weight:800;
+ line-height:1.45;
+}
