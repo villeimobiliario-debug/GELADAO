@@ -225,16 +225,25 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
  const splitPix=useMemo(()=>pixFor(splitPixCents??0),[pixSettings.pix_key,pixSettings.pix_key_type,pixSettings.pix_receiver,pixSettings.pix_city,splitPixCents]);
  useEffect(()=>{setStage('choose');setSelected(null);setSplitLines([]);setSplitMethod(null);setSplitAmount('');setPixVerified(false);setError('')},[total]);
  useEffect(()=>{
-  if(stage==='cash')cashRef.current?.focus();
-  else if(stage==='split'&&splitMethod==='conta'&&!creditCustomerId)dialogRef.current?.focus();
-  else if(stage==='split'&&splitMethod)splitRef.current?.focus();
-  else dialogRef.current?.focus();
- },[stage,splitMethod]);
- useEffect(()=>{
-  if(!creditCustomerId)return;
-  if(stage==='account')dialogRef.current?.focus();
-  if(stage==='split'&&splitMethod==='conta')splitRef.current?.focus();
- },[creditCustomerId,stage,splitMethod]);
+  // O campo de busca recebe foco ao abrir Conta / Fiado.
+  // Após escolher cliente com Enter, o foco vai para Finalizar;
+  // o próximo Enter confirma sem precisar do mouse.
+  if(stage==='account'){
+   if(creditCustomerId)
+    dialogRef.current?.querySelector<HTMLButtonElement>('.counter-pay-account .counter-pay-finish')?.focus();
+   else
+    dialogRef.current?.querySelector<HTMLInputElement>('#counter-credit-search')?.focus();
+  }else if(stage==='cash'){
+   cashRef.current?.focus();
+  }else if(stage==='split'&&splitMethod==='conta'&&!creditCustomerId){
+   // Também facilita selecionar o cliente nas parcelas fiadas.
+   dialogRef.current?.querySelector<HTMLInputElement>('#counter-credit-search')?.focus();
+  }else if(stage==='split'&&splitMethod){
+   splitRef.current?.focus();
+  }else{
+   dialogRef.current?.focus();
+  }
+ },[stage,splitMethod,creditCustomerId]);
  const chooseMethod=(method:CounterMethod)=>{
   if(busy)return;
   setSelected(method);setError('');setPixVerified(false);
@@ -349,7 +358,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
    </section>}
    {stage==='account'&&<section className="counter-pay-body counter-pay-account">
     <h3>Conta · Anotar fiado</h3>
-    <p className="counter-pay-hint">Escolha o cliente cadastrado para lançar a compra na conta. Este valor ficará a receber.</p>
+    <p className="counter-pay-hint">Digite nome ou telefone, use ↑ ↓ e Enter para selecionar o cliente. Pressione Enter novamente para anotar a venda no fiado.</p>
     <CreditCustomerPicker customers={customers} selectedId={creditCustomerId} onSelect={setCreditCustomerId} balances={balances}/>
     {creditCustomerId&&<div className="counter-credit-preview"><span>Novo saldo devedor</span>
       <strong>{cash((balances[creditCustomerId]||0)+total)}</strong>
