@@ -697,7 +697,18 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
       ?await sb.rpc('save_balcao_checkout',{...args,p_payments:payPayload})
       :await sb.rpc('save_order',args);
    if(error)throw error;
-   setSaleOpen(false);setEditing(null);requestId.current=crypto.randomUUID();setNotice('Venda salva no banco de dados.');
+   requestId.current=crypto.randomUUID();
+   if(saleChannel==='balcao'){
+    // Mantém o operador na tela de frente de caixa e prepara imediatamente a próxima venda.
+    // Só reinicia depois que o banco confirma a gravação; erros preservam o carrinho.
+    setPage('balcao');
+    openSale('balcao');
+    if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=false;
+    setNotice('Venda concluída. Pronto para a próxima venda.');
+   }else{
+    // Delivery mantém o fluxo anterior.
+    setSaleOpen(false);setEditing(null);setNotice('Venda salva no banco de dados.');
+   }
    await refresh();
    if(settings.auto_print&&savedId&&!editing){
     const {data:orderForReceipt,error:receiptError}=await sb.from('orders').select('*').eq('id',savedId).single();
@@ -707,6 +718,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
      print(orderForReceipt as Order);
     }
    }
+   if(saleChannel==='balcao')window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
   }catch(err){if(payments){setCounterPaymentError(err instanceof Error?err.message:String(err))}else showError(err)}finally{setBusy(false)}}
  const requestId=useRef(crypto.randomUUID());
  async function advance(o:Order){try{const {error}=await sb.rpc('advance_delivery',{p_order_id:o.id,p_expected_version:o.version});if(error)throw error;await refresh()}catch(err){showError(err)}}
@@ -1065,7 +1077,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
         <label>Observações<input value={form.note} onChange={e=>updateForm('note',e.target.value)}/></label>
        </div>
       </details>
-      {(counterError||notice)&&<p className="counter-error" role="alert">{counterError||notice}</p>}
+      {(counterError||notice)&&<p className={counterError||!notice.startsWith('Venda concluída.')?'counter-error':'counter-error counter-success'} role="status">{counterError||notice}</p>}
      </section>
      <section className="counter-ticket">
       <div className="counter-ticket-scroll">
