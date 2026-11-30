@@ -37,6 +37,13 @@ const sortedMatchingProducts=(products:Product[],query:string,max:number)=>produ
 
 type Form={customer_id:string;customer_name:string;customer_phone:string;street:string;neighborhood:string;house_number:string;complement:string;note:string;delivery_fee:string;discount:string;payment_method:string;paid:boolean;collect_on_delivery:boolean;delivery_collection_amount:string};
 type Settings={store_name:string;store_subtitle:string;store_phone:string|null;store_address:string|null;receipt_footer:string|null;auto_print:boolean;pix_key:string;pix_receiver:string;pix_city:string;pix_key_type:'auto'|'phone'|'cpf'|'cnpj'|'email'|'random'};
+type CounterDraft={
+ form:Form;cart:Line[];editing:Order|null;
+ productSearch:string;customerSearch:string;customerChoiceIndex:number;
+ counterQty:string;counterChoiceIndex:number;counterLastProductId:string|null;
+ counterPendingProductId:string|null;counterSaleFormat:SaleFormat;
+ counterChoosingFormat:boolean;customerDetailsOpen:boolean;
+};
 const tabs:[Page,string,string][]=[['dashboard','Dashboard','▦'],['balcao','PDV Balcão','▤'],['delivery','PDV Delivery','▥'],['estoque','Estoque','◫'],['fiados','Fiados','▧'],['produtos','Produtos','◫'],['clientes','Clientes','♙'],['relatorios','Relatórios','▧'],['config','Configurações','⚙']];
 const initialForm:Form={customer_id:'',customer_name:'',customer_phone:'',street:'',neighborhood:'',house_number:'',complement:'',note:'',delivery_fee:'0',discount:'0',payment_method:'nao_informado',paid:false,collect_on_delivery:false,delivery_collection_amount:''};
 const paymentLabels:{[key:string]:string}={nao_informado:'Não informado',dinheiro:'Dinheiro',pix:'Pix',cartao:'Cartão',misto:'Misto',conta:'Conta / Fiado'};
@@ -444,6 +451,7 @@ function App(){
  const [catName,setCatName]=useState('');
  const searchRef=useRef<HTMLInputElement>(null);
  const counterSearchRef=useRef<HTMLInputElement>(null),counterQtyRef=useRef<HTMLInputElement>(null),counterFormatRef=useRef<HTMLDivElement>(null),counterCustomerRef=useRef<HTMLInputElement>(null),counterCustomerDetailsRef=useRef<HTMLDetailsElement>(null);
+ const pausedCounterRef=useRef<CounterDraft|null>(null);
  const admin=staff?.role==='admin';
  const showError=(error:unknown)=>setNotice(error instanceof Error?error.message:String(error));
  const updateForm=(key:keyof Form,value:string|boolean)=>setForm(f=>({...f,[key]:value}));
@@ -480,6 +488,13 @@ function App(){
  useEffect(()=>{if(staff?.active)void refresh()},[staff?.active,refresh]);
  useEffect(()=>{if(!staff?.active)return;
  const key=(e:KeyboardEvent)=>{
+  // F9 alterna diretamente do Balcão para uma nova venda Delivery,
+  // mantendo a venda incompleta de Balcão pausada.
+  if(e.key==='F9'&&saleOpen&&saleChannel==='balcao'&&!newProduct&&!newCustomer){
+   e.preventDefault();e.stopPropagation();
+   switchCounterToDelivery();
+   return;
+  }
   if(saleOpen&&saleChannel==='balcao'&&counterRemoveOpen){
    if(e.key==='Escape'||e.key==='F5'){
     e.preventDefault();setCounterRemoveOpen(false);
@@ -502,8 +517,7 @@ function App(){
     if(hasUnsavedChanges&&!window.confirm('Descartar alterações desta venda e abrir o PDV Balcão?'))return;
    }
    setPage('balcao');
-   openSale('balcao');
-   window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
+   resumeCounterOrOpen();
    return;
   }
   if(e.key==='F2'&&!newProduct&&!newCustomer&&!counterPaymentOpen){
@@ -529,7 +543,8 @@ function App(){
   if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();void saveSale()}
  };
  window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
- },[saleOpen,saleChannel,page,form,cart,editing,staff?.active,busy,newProduct,newCustomer,counterPaymentOpen,counterRemoveOpen,orders]);
+ },[saleOpen,saleChannel,page,form,cart,editing,staff?.active,busy,newProduct,newCustomer,counterPaymentOpen,counterRemoveOpen,orders,
+     productSearch,customerSearch,customerChoiceIndex,counterQty,counterChoiceIndex,counterLastProductId,counterPendingProductId,counterSaleFormat,counterChoosingFormat]);
  useEffect(()=>{if(!saleOpen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[saleOpen]);
  useEffect(()=>{if(!saleOpen||saleChannel!=='balcao')return;setCounterClock(new Date());const timer=window.setInterval(()=>setCounterClock(new Date()),1000);return()=>window.clearInterval(timer)},[saleOpen,saleChannel]);
  useEffect(()=>{
@@ -568,6 +583,45 @@ function App(){
  async function requestAccess(){if(!email.trim()||password.length<8){setNotice('Informe e-mail e senha com pelo menos 8 caracteres.');return}setBusy(true);const {error}=await sb.auth.signUp({email:email.trim(),password});setNotice(error?error.message:'Solicitação criada. Confirme o e-mail, se solicitado; um administrador precisará autorizar o perfil.');setBusy(false)}
  async function logout(){await sb.auth.signOut();setStaff(null);setUser(null);setPage('dashboard')}
  function openSale(channel:'balcao'|'delivery'){setCounterRemoveOpen(false);setSaleChannel(channel);setEditing(null);setForm({...initialForm});setCart([]);setProductSearch('');setCustomerSearch('');setCustomerChoiceIndex(-1);setCounterQty('1');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setNotice('');setSaleOpen(true)}
+ function switchCounterToDelivery(){
+  if(busy||!saleOpen||saleChannel!=='balcao')return;
+  pausedCounterRef.current={
+   form:{...form},cart:[...cart],editing,
+   productSearch,customerSearch,customerChoiceIndex,
+   counterQty,counterChoiceIndex,counterLastProductId,
+   counterPendingProductId,counterSaleFormat,counterChoosingFormat,
+   customerDetailsOpen:Boolean(counterCustomerDetailsRef.current?.open)
+  };
+  setPage('delivery');
+  openSale('delivery');
+ }
+ function resumeCounterOrOpen(){
+  if(busy)return;
+  const draft=pausedCounterRef.current;
+  openSale('balcao');
+  if(draft){
+   pausedCounterRef.current=null;
+   setForm(draft.form);
+   setCart(draft.cart);
+   setEditing(draft.editing);
+   setProductSearch(draft.productSearch);
+   setCustomerSearch(draft.customerSearch);
+   setCustomerChoiceIndex(draft.customerChoiceIndex);
+   setCounterQty(draft.counterQty);
+   setCounterChoiceIndex(draft.counterChoiceIndex);
+   setCounterLastProductId(draft.counterLastProductId);
+   setCounterPendingProductId(draft.counterPendingProductId);
+   setCounterSaleFormat(draft.counterSaleFormat);
+   setCounterChoosingFormat(draft.counterChoosingFormat);
+   setNotice('Venda de balcão retomada. Continue de onde parou.');
+   window.requestAnimationFrame(()=>{
+    if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=draft.customerDetailsOpen;
+    counterSearchRef.current?.focus();
+   });
+  }else{
+   window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
+  }
+ }
  function startFreshCounter(){
   if(busy)return;
   if((editing||cart.length||form.customer_name.trim()||form.customer_phone.trim()||form.note.trim()||number(form.discount)>0)&&!window.confirm('Descartar a venda atual e iniciar outra venda de balcão?'))return;
@@ -929,7 +983,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   {notice&&<p className="notice" role="status">{notice}</p>}<small>Acesso exclusivo a usuários autorizados. Não há cadastro público.</small>
  </form></main>;
  if(!staff?.active)return <main className="auth-shell"><section className="card login"><div className="login-logo">G</div><h2>Cadastro aguardando autorização</h2><p>Seu login existe, mas seu perfil ainda não foi habilitado como operador ou administrador do GELADÃO.</p><p>Peça ao administrador que vincule seu usuário no painel seguro do Supabase.</p><div className="actions"><button className="primary" onClick={()=>void loadStaff(user.id)}>Verificar autorização</button><button className="outline" onClick={()=>void logout()}>Sair</button></div></section></main>;
- return <div className="app"><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{menu&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>{setPage(id);setMobile(false);setNotice('');if(id==='balcao')openSale('balcao')}}><span>{icon}</span>{menu&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{menu&&<label>Sair</label>}</button></div></aside>
+ return <div className="app"><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{menu&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>{setPage(id);setMobile(false);setNotice('');if(id==='balcao')resumeCounterOrOpen()}}><span>{icon}</span>{menu&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{menu&&<label>Sair</label>}</button></div></aside>
  <main className="main"><header><div className="headtitle"><button className="mobiletoggle" onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
  {page==='dashboard'&&<><div className="toolbar"><h2>Visão geral</h2><div className="filters"><select value={period} onChange={e=>setPeriod(e.target.value)}><option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7dias">Últimos 7 dias</option><option value="mes">Este mês</option><option value="custom">Personalizado</option></select>{period==='custom'&&<><input type="date" value={start} onChange={e=>setStart(e.target.value)}/><input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></>}</div></div>
@@ -1238,6 +1292,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
     <footer className="counter-shortcuts">
      <button type="button" onClick={()=>{setCounterPaymentOpen(false);counterSearchRef.current?.focus()}}><kbd>F1</kbd> Adicionar produto</button>
      <button type="button" onClick={startFreshCounter}><kbd>F2</kbd> Nova venda</button>
+     <button type="button" onClick={switchCounterToDelivery} title="Abrir nova venda Delivery e pausar a venda de balcão"><kbd>F9</kbd> Abrir Delivery</button>
      <button type="button" onClick={()=>counterSearchRef.current?.focus()}><kbd>F3</kbd> Consultar produto</button>
      <button type="button" onClick={()=>counterSearchRef.current?.focus()}><kbd>F4</kbd> Código</button>
      <button type="button" onClick={()=>{if(!cart.length){setNotice('Adicione um produto primeiro.');return}setCounterPaymentError('');setCounterPaymentOpen(true)}}><kbd>End</kbd> Pagamento</button>
@@ -1250,7 +1305,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   </section>
  </div>}
 
- {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay"><div className="dialog card sale-workspace" role="dialog" aria-modal="true" aria-label={editing?"Editar venda":"Nova venda"}><div className="dialoghead"><div><h2>{editing?'Editar venda #'+editing.order_number:'Nova venda '+(saleChannel==='delivery'?'Delivery':'Balcão')}</h2><p>F2 abre nova venda · Esc fecha · Enter avança · F4 produtos · F6 endereço · F8 pagamento · Ctrl+Enter salva</p></div><button type="button" className="outline" onClick={closeSale} title="Fechar venda (Esc)">Fechar · Esc ×</button></div><form onKeyDown={advanceField} onSubmit={e=>{e.preventDefault();void saveSale()}}>
+ {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay"><div className="dialog card sale-workspace" role="dialog" aria-modal="true" aria-label={editing?"Editar venda":"Nova venda"}><div className="dialoghead"><div><h2>{editing?'Editar venda #'+editing.order_number:'Nova venda '+(saleChannel==='delivery'?'Delivery':'Balcão')}</h2><p>F1 volta ao Balcão · F2 abre nova venda · Esc fecha · Enter avança · F4 produtos · F6 endereço · F8 pagamento · Ctrl+Enter salva</p></div><button type="button" className="outline" onClick={closeSale} title="Fechar venda (Esc)">Fechar · Esc ×</button></div><form onKeyDown={advanceField} onSubmit={e=>{e.preventDefault();void saveSale()}}>
  <div className="salegrid"><div className="formleft"><h3>Cliente <small>(opcional)</small></h3>
  <input autoFocus value={customerSearch}
  onKeyDown={e=>{
