@@ -17,5 +17,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Verify Pix QR code
         run: npm run test:pix
+      - name: Verify password recovery
+        run: npm run test:auth
       - name: Typecheck and build
         run: npm run build

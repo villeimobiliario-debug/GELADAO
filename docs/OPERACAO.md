@@ -50,3 +50,19 @@ Para operadores: role='operador'. Somente pessoas verificadas e autorizadas deve
 - Atualizações usam controle de versão para impedir sobrescrita simultânea.
 - Usuarios sem perfil ativo não têm autorização para consultar dados.
 - Arquivo supabase/schema.sql é snapshot para um Supabase novo; não reaplicar no banco atual.
+
+## Recuperação de senha (produção)
+Projeto GELADÃO exclusivo: `ugtypmwxptmlqabgugxv`.
+
+**Configuração necessária no Supabase Dashboard → Authentication → URL Configuration:**
+- **Site URL:** `https://geladao.villeimobiliario.workers.dev`
+- **Redirect URLs:** adicionar exatamente `https://geladao.villeimobiliario.workers.dev/?recover=1`
+
+O código envia sempre o link de recuperação para este endereço, não para `localhost:3000`.
+Confirme também em **Authentication → Email Templates → Reset Password** que o link usa
+`{{ .ConfirmationURL }}`; o modelo padrão tem essa variável.
+Se o e-mail estiver sendo inspecionado antecipadamente por provedores de segurança,
+o token pode ser consumido antes da abertura pelo usuário. Solicite um novo e-mail,
+use somente o mais recente e abra-o uma vez. Não compartilhe links com tokens.
+A aplicação trata URLs com `error_code=otp_expired` e apresenta uma opção para
+solicitar outro link, mas não consegue alterar as configurações do Auth via frontend.
