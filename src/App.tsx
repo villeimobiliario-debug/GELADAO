@@ -324,7 +324,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
    <div className="counter-pay-total"><span>TOTAL A PAGAR</span><strong>{cash(total)}</strong></div>
    {stage!=='pix'&&<div className="counter-pay-discount"><label htmlFor="counter-discount">Desconto (R$)</label>
     <input id="counter-discount" type="number" min="0" step=".01" disabled={busy} value={discount}
-     onChange={e=>onDiscountChange(e.target.value)}/></div>
+     onChange={e=>onDiscountChange(e.target.value)}/></div>}
    {stage==='choose'&&<section className="counter-pay-body"><h3>Forma de pagamento</h3>
     <div className="counter-pay-options">
      <button type="button" onClick={()=>chooseMethod('dinheiro')}><kbd>1</kbd><span>▤</span><strong>Dinheiro</strong></button>
@@ -339,7 +339,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     <h3>Receber via Pix</h3>
     <PixCodePanel payload={fullPix.payload} error={fullPix.error} amount={total}
      verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy} confirmWithEnter/>
-   </section>
+   </section>}
    {stage==='confirm'&&<section className="counter-pay-body counter-pay-ready">
     <h3>{selected?payNames[selected]:''}</h3><p>Pagamento integral de <strong>{cash(total)}</strong></p>
     <p className="counter-pay-hint">Confirme o recebimento antes de registrar a venda.</p>
