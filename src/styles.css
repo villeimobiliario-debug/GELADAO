@@ -2955,3 +2955,33 @@ thead th{background:#fbfcfe}
  font-weight:800;
  line-height:1.45;
 }
+
+/* Pix integral: apenas valor no topo, QR grande e instrucao Enter.
+   Modo dividido mantém a apresentação e a confirmação por parcela. */
+.counter-pay-dialog-pix{width:min(610px,100%)}
+.counter-pay-dialog-pix .counter-pay-total{padding:16px 20px}
+.counter-pay-dialog-pix .counter-pay-pix{
+ align-items:center;text-align:center;gap:12px;padding:20px 20px 24px
+}
+.counter-pay-dialog-pix .counter-pay-pix>h3{font-size:22px;font-weight:850}
+.counter-pix-panel-simple{
+ width:100%;max-width:none;display:grid;justify-items:center;gap:14px
+}
+.counter-pix-panel-simple .counter-pix-qr{
+ display:grid;place-items:center;
+ padding:7px;width:min(100%,340px);
+ border:0;border-radius:8px;box-shadow:none;
+ justify-self:center;background:#fff
+}
+.counter-pix-panel-simple .counter-pix-qr svg{
+ display:block;width:100%;max-width:320px;height:auto;margin:auto
+}
+.counter-pix-panel-simple .counter-pix-enter-hint{
+ max-width:440px;padding:0 6px;border:0;background:transparent;
+ color:#344d70;font-size:16px;font-weight:720;line-height:1.45
+}
+@media(max-width:540px){
+ .counter-pay-dialog-pix .counter-pay-total{padding:14px}
+ .counter-pay-dialog-pix .counter-pay-pix{padding:15px 12px 20px}
+ .counter-pix-panel-simple .counter-pix-enter-hint{font-size:14px}
+}
