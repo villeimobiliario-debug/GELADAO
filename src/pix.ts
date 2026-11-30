@@ -1,24 +1,61 @@
 /**
  * Pix BR Code estatico (EMV), gerado localmente, sem integracao bancaria.
- * O operador precisa conferir a entrada do dinheiro no aplicativo do banco.
+ * O operador deve conferir o dinheiro recebido no aplicativo bancario.
+ *
+ * Telefone Pix exige formato internacional E.164. Apenas 11 digitos,
+ * mesmo com DDD, sao ambíguos e podem ser interpretados como CPF.
  */
-export type PixData={pix_key:string;pix_receiver:string;pix_city:string};
+export type PixKeyType='auto'|'phone'|'cpf'|'cnpj'|'email'|'random';
+export type PixData={pix_key:string;pix_receiver:string;pix_city:string;pix_key_type?:PixKeyType};
 
 function field(id:string,value:string):string{
  if(!/^\d{2}$/.test(id)||value.length>99)throw new Error('Dados Pix excedem o limite do QR Code.');
  return id+String(value.length).padStart(2,'0')+value;
 }
 
-function normalizeKey(raw:string):string{
+const brMobile=/^[1-9]\d9\d{8}$/;
+function normalizePhone(raw:string):string{
+ const clean=raw.replace(/[\s().-]/g,'');
+ if(brMobile.test(clean))return '+55'+clean;
+ if(clean.startsWith('55')&&brMobile.test(clean.slice(2)))return '+'+clean;
+ if(clean.startsWith('+55')&&brMobile.test(clean.slice(3)))return clean;
+ // Preserva outras chaves telefonicas internacionais ja em E.164.
+ if(!clean.startsWith('+55')&&/^\+[1-9]\d{7,14}$/.test(clean))return clean;
+ throw new Error('Telefone Pix inválido. Informe DDD + celular (11 dígitos), ou +55 + DDD + celular.');
+}
+
+export function normalizePixKey(raw:string,type:PixKeyType='auto'):string{
  const input=raw.trim();
  if(!input)throw new Error('Cadastre a chave Pix em Configurações.');
  if(input.length>77)throw new Error('A chave Pix deve ter até 77 caracteres.');
- const numeric=input.replace(/[.\-/]/g,'');
- if((/^\d{11}$|^\d{14}$/).test(numeric)&&/^[\d.\-/]+$/.test(input))return numeric;
- if(/^\+[1-9]\d{7,14}$/.test(input))return input;
- if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input)&&/^[\x21-\x7E]+$/.test(input))return input;
- if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input))return input.toLowerCase();
- throw new Error('Chave Pix inválida: use CPF, CNPJ, e-mail, telefone com +55 ou chave aleatória.');
+ const digits=input.replace(/[.\-/\s]/g,'');
+ const phoneClean=input.replace(/[\s().-]/g,'');
+ const looksLikePhone=brMobile.test(phoneClean)||
+  (phoneClean.startsWith('55')&&brMobile.test(phoneClean.slice(2)))||
+  (phoneClean.startsWith('+55')&&brMobile.test(phoneClean.slice(3)))||
+  /^\+[1-9]\d{7,14}$/.test(phoneClean);
+
+ if(type==='phone'||(type==='auto'&&looksLikePhone))return normalizePhone(input);
+ if(type==='cpf'||type==='cnpj'||type==='auto'){
+  if(/^\d{11}$/.test(digits)&&/^[\d.\-/\s]+$/.test(input)){
+   if(type==='cnpj')throw new Error('Chave CNPJ deve conter 14 dígitos.');
+   return digits;
+  }
+  if(/^\d{14}$/.test(digits)&&/^[\d.\-/\s]+$/.test(input)){
+   if(type==='cpf')throw new Error('Chave CPF deve conter 11 dígitos.');
+   return digits;
+  }
+  if(type==='cpf'||type==='cnpj')throw new Error('CPF deve ter 11 dígitos; CNPJ deve ter 14 dígitos.');
+ }
+ if(type==='email'||type==='auto'){
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input)&&/^[\x21-\x7E]+$/.test(input))return input;
+  if(type==='email')throw new Error('Informe uma chave Pix de e-mail válida.');
+ }
+ if(type==='random'||type==='auto'){
+  if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input))return input.toLowerCase();
+  if(type==='random')throw new Error('Chave aleatória Pix deve ser um identificador UUID válido.');
+ }
+ throw new Error('Chave Pix inválida. Se for celular, selecione Celular e informe DDD + número.');
 }
 
 function normalizeLabel(raw:string,limit:number,label:string):string{
@@ -41,7 +78,7 @@ function crc16(payload:string):string{
 /** amountCents is an integer amount, e.g. R$ 47,90 -> 4790. */
 export function buildPixPayload(settings:PixData,amountCents:number):string{
  if(!Number.isSafeInteger(amountCents)||amountCents<1||amountCents>99999999)throw new Error('Valor Pix inválido.');
- const key=normalizeKey(settings.pix_key||'');
+ const key=normalizePixKey(settings.pix_key||'',settings.pix_key_type||'auto');
  const receiver=normalizeLabel(settings.pix_receiver||'',25,'O nome');
  const city=normalizeLabel(settings.pix_city||'',15,'A cidade');
  const merchant=field('00','br.gov.bcb.pix')+field('01',key);
