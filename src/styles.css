@@ -2919,3 +2919,29 @@ thead th{background:#fbfcfe}
  border-radius:5px;
  background:#fff;
 }
+
+/* Confirmação manual do Pix integral com a tecla Enter no PDV Balcão. */
+.counter-pix-enter-hint{
+ margin:0;
+ padding:15px 17px;
+ border:2px solid #9fc4f3;
+ border-radius:11px;
+ background:#eaf3ff;
+ color:#164681;
+ font-size:17px;
+ font-weight:800;
+ line-height:1.45;
+ text-align:center;
+}
+.counter-pix-enter-hint kbd{
+ display:inline-block;
+ min-width:62px;
+ padding:4px 10px;
+ margin:0 3px;
+ border:1px solid #467fcb;
+ border-radius:7px;
+ color:#0f4a9d;
+ background:white;
+ font-size:17px;
+ font-weight:900;
+}
