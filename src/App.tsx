@@ -1077,7 +1077,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
         <label>Observações<input value={form.note} onChange={e=>updateForm('note',e.target.value)}/></label>
        </div>
       </details>
-      {(counterError||notice)&&<p className={counterError||!notice.startsWith('Venda concluída.')?'counter-error':'counter-error counter-success'} role="status">{counterError||notice}</p>}
+      {(counterError||notice)&&<p className={counterError||!notice.startsWith('Venda concluída.')?'counter-error':'counter-error counter-success'} role={counterError||!notice.startsWith('Venda concluída.')?'alert':'status'}>{counterError||notice}</p>}
      </section>
      <section className="counter-ticket">
       <div className="counter-ticket-scroll">
