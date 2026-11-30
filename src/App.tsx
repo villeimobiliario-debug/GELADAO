@@ -1008,10 +1008,19 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
         onKeyDown={e=>{
          if(e.key==='ArrowDown'&&counterMatches.length){e.preventDefault();setCounterChoiceIndex(i=>Math.min(i+1,counterMatches.length-1));return}
          if(e.key==='ArrowUp'&&counterMatches.length){e.preventDefault();setCounterChoiceIndex(i=>Math.max(0,i-1));return}
-         if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(counterSelected)prepareCounterQuantity(counterSelected);else setCounterError('Produto não encontrado. Confira o código ou a descrição.')}
+         if(e.key==='Enter'){
+          e.preventDefault();e.stopPropagation();
+          if(!productSearch.trim()){
+           if(!cart.length){setCounterError('Adicione pelo menos um produto antes de ir ao pagamento.');return}
+           setCounterError('');setCounterPaymentError('');setCounterPaymentOpen(true);return;
+          }
+          if(counterSelected)prepareCounterQuantity(counterSelected);
+          else setCounterError('Produto não encontrado. Confira o código ou a descrição.');
+         }
         }}/>
        <span aria-hidden="true" className="counter-barcode-icon">▥</span>
       </div>
+      {cart.length>0&&!productSearch.trim()&&!counterPendingProduct&&<p className="counter-search-payment-hint">Busca vazia? Pressione <kbd>Enter</kbd> para abrir o pagamento.</p>}
       {counterPendingProduct&&<p className="counter-qty-prompt" role="status">Produto: <b>{counterPendingProduct.name}</b>. {counterChoosingFormat?'Escolha a apresentação 1 ou 2.':('Informe a quantidade de '+(counterSaleFormat==='fardo'?'fardos':'unidades')+' e pressione Enter.')}</p>}
       {counterPendingProduct?.fardo_enabled&&counterChoosingFormat&&<div className="counter-format-choice"
        ref={counterFormatRef} tabIndex={0} aria-label="Escolha a apresentação"
