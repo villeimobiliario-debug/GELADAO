@@ -21,6 +21,7 @@ CREATE TABLE public."app_settings" (
  pix_key text DEFAULT ''::text NOT NULL,
  pix_receiver text DEFAULT ''::text NOT NULL,
  pix_city text DEFAULT ''::text NOT NULL,
+ pix_key_type text DEFAULT 'auto'::text NOT NULL CHECK (pix_key_type IN ('auto','phone','cpf','cnpj','email','random')),
  updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 

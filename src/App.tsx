@@ -35,7 +35,7 @@ const sortedMatchingProducts=(products:Product[],query:string,max:number)=>produ
  .slice(0,max);
 
 type Form={customer_id:string;customer_name:string;customer_phone:string;street:string;neighborhood:string;house_number:string;complement:string;note:string;delivery_fee:string;discount:string;payment_method:string;paid:boolean;collect_on_delivery:boolean;delivery_collection_amount:string};
-type Settings={store_name:string;store_subtitle:string;store_phone:string|null;store_address:string|null;receipt_footer:string|null;auto_print:boolean;pix_key:string;pix_receiver:string;pix_city:string};
+type Settings={store_name:string;store_subtitle:string;store_phone:string|null;store_address:string|null;receipt_footer:string|null;auto_print:boolean;pix_key:string;pix_receiver:string;pix_city:string;pix_key_type:'auto'|'phone'|'cpf'|'cnpj'|'email'|'random'};
 const tabs:[Page,string,string][]=[['dashboard','Dashboard','▦'],['balcao','PDV Balcão','▤'],['delivery','PDV Delivery','▥'],['estoque','Estoque','◫'],['fiados','Fiados','▧'],['produtos','Produtos','◫'],['clientes','Clientes','♙'],['relatorios','Relatórios','▧'],['config','Configurações','⚙']];
 const initialForm:Form={customer_id:'',customer_name:'',customer_phone:'',street:'',neighborhood:'',house_number:'',complement:'',note:'',delivery_fee:'0',discount:'0',payment_method:'nao_informado',paid:false,collect_on_delivery:false,delivery_collection_amount:''};
 const paymentLabels:{[key:string]:string}={nao_informado:'Não informado',dinheiro:'Dinheiro',pix:'Pix',cartao:'Cartão',misto:'Misto',conta:'Conta / Fiado'};
@@ -207,9 +207,9 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
   try{return {payload:buildPixPayload(pixSettings,cents),error:''}}
   catch(err){return {payload:'',error:err instanceof Error?err.message:'Falha ao gerar o Pix.'}}
  };
- const fullPix=useMemo(()=>pixFor(totalCents),[pixSettings.pix_key,pixSettings.pix_receiver,pixSettings.pix_city,totalCents]);
+ const fullPix=useMemo(()=>pixFor(totalCents),[pixSettings.pix_key,pixSettings.pix_key_type,pixSettings.pix_receiver,pixSettings.pix_city,totalCents]);
  const splitPixCents=splitAmount.trim()?paymentCents(splitAmount):remaining;
- const splitPix=useMemo(()=>pixFor(splitPixCents??0),[pixSettings.pix_key,pixSettings.pix_receiver,pixSettings.pix_city,splitPixCents]);
+ const splitPix=useMemo(()=>pixFor(splitPixCents??0),[pixSettings.pix_key,pixSettings.pix_key_type,pixSettings.pix_receiver,pixSettings.pix_city,splitPixCents]);
  useEffect(()=>{setStage('choose');setSelected(null);setSplitLines([]);setSplitMethod(null);setSplitAmount('');setPixVerified(false);setError('')},[total]);
  useEffect(()=>{
   if(stage==='cash')cashRef.current?.focus();
@@ -406,7 +406,7 @@ function App(){
  const [creditPaymentAmount,setCreditPaymentAmount]=useState(''),[creditPaymentMethod,setCreditPaymentMethod]=useState<'dinheiro'|'pix'|'cartao'>('pix'),[creditPaymentNote,setCreditPaymentNote]=useState(''),[creditPaymentBusy,setCreditPaymentBusy]=useState(false),[creditPaymentError,setCreditPaymentError]=useState('');
  const [creditOrderItems,setCreditOrderItems]=useState<CreditOrderItem[]>([]),[creditOrderId,setCreditOrderId]=useState<string|null>(null),[creditItemsLoading,setCreditItemsLoading]=useState(false);
  const creditPaymentRequestId=useRef(crypto.randomUUID());
- const [settings,setSettings]=useState<Settings>({store_name:'GELADÃO',store_subtitle:'Distribuidora de Bebidas',store_phone:'',store_address:'',receipt_footer:'Obrigado pela preferência!',auto_print:false,pix_key:'',pix_receiver:'',pix_city:''});
+ const [settings,setSettings]=useState<Settings>({store_name:'GELADÃO',store_subtitle:'Distribuidora de Bebidas',store_phone:'',store_address:'',receipt_footer:'Obrigado pela preferência!',auto_print:false,pix_key:'',pix_receiver:'',pix_city:'',pix_key_type:'auto'});
  const [period,setPeriod]=useState('hoje'),[start,setStart]=useState(''),[end,setEnd]=useState('');
  const [query,setQuery]=useState(''),[customerQuery,setCustomerQuery]=useState(''),[orderQuery,setOrderQuery]=useState('');
  const [saleOpen,setSaleOpen]=useState(false),[saleChannel,setSaleChannel]=useState<'balcao'|'delivery'>('delivery'),[editing,setEditing]=useState<Order|null>(null);
@@ -795,8 +795,8 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
  async function manageStaff(e:FormEvent){e.preventDefault();if(!admin||!memberEmail.trim())return;setBusy(true);try{const{error}=await sb.rpc('manage_staff_by_email',{p_email:memberEmail.trim(),p_role:memberRole,p_active:memberActive});if(error)throw error;setMemberEmail('');setNotice('Permissão de usuário atualizada.');await refresh()}catch(err){showError(err)}finally{setBusy(false)}}
  async function saveSettings(e:FormEvent){
   e.preventDefault();if(!admin)return;
-  const pix={pix_key:settings.pix_key.trim(),pix_receiver:settings.pix_receiver.trim(),pix_city:settings.pix_city.trim()};
-  if(Object.values(pix).some(Boolean)){
+  const pix={pix_key:settings.pix_key.trim(),pix_receiver:settings.pix_receiver.trim(),pix_city:settings.pix_city.trim(),pix_key_type:settings.pix_key_type||'auto'};
+  if([pix.pix_key,pix.pix_receiver,pix.pix_city].some(Boolean)){
    try{buildPixPayload(pix,100)}
    catch(err){setNotice(err instanceof Error?err.message:'Confira os dados Pix.');return}
   }
@@ -977,9 +977,21 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
  {page==='config'&&<section className="card settings"><h2>Configurações da distribuidora</h2><form onSubmit={saveSettings}><label>Nome<input disabled={!admin} value={settings.store_name} onChange={e=>setSettings(s=>({...s,store_name:e.target.value}))}/></label><label>Subtítulo<input disabled={!admin} value={settings.store_subtitle} onChange={e=>setSettings(s=>({...s,store_subtitle:e.target.value}))}/></label><label>Telefone<input disabled={!admin} value={settings.store_phone||''} onChange={e=>setSettings(s=>({...s,store_phone:e.target.value}))}/></label><label>Endereço no cupom<input disabled={!admin} value={settings.store_address||''} onChange={e=>setSettings(s=>({...s,store_address:e.target.value}))}/></label><label>Rodapé do cupom<input disabled={!admin} value={settings.receipt_footer||''} onChange={e=>setSettings(s=>({...s,receipt_footer:e.target.value}))}/></label><fieldset className="settings-pix">
   <legend>Pix no caixa · QR Code</legend>
   <p>Cadastre a chave Pix que recebe o dinheiro. Ao selecionar Pix no Balcão, o QR Code será calculado com o valor exato da venda. Não há confirmação automática do banco.</p>
+  <label>Tipo da chave Pix
+   <select disabled={!admin} value={settings.pix_key_type||'auto'}
+    onChange={e=>setSettings(v=>({...v,pix_key_type:e.target.value as Settings['pix_key_type']}))}>
+    <option value="auto">Identificar automaticamente</option>
+    <option value="phone">Celular (DDD + número)</option>
+    <option value="cpf">CPF</option>
+    <option value="cnpj">CNPJ</option>
+    <option value="email">E-mail</option>
+    <option value="random">Chave aleatória</option>
+   </select>
+  </label>
   <label>Chave Pix do estabelecimento<input disabled={!admin} value={settings.pix_key||''} maxLength={77}
-   placeholder="CPF, CNPJ, e-mail, +55... ou chave aleatória"
+   placeholder={settings.pix_key_type==='phone'?'Ex.: 85912345678 (sem precisar digitar +55)':'CPF, CNPJ, celular, e-mail ou chave aleatória'}
    onChange={e=>setSettings(v=>({...v,pix_key:e.target.value}))}/></label>
+  <small>Para chave de celular brasileira, use DDD + número de 9 dígitos. O GELADÃO adiciona o +55 no QR Code automaticamente. Se usar CPF com 11 dígitos, escolha CPF no campo acima.</small>
   <div className="settings-pix-grid">
    <label>Nome do recebedor<input disabled={!admin} maxLength={25} value={settings.pix_receiver||''}
     placeholder="Como aparece na conta Pix" onChange={e=>setSettings(v=>({...v,pix_receiver:e.target.value}))}/></label>
