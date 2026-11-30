@@ -146,9 +146,9 @@ function CounterRemoveDialog({lines,onClose,onRemove}:{lines:Line[];onClose:()=>
  </div>;
 }
 
-function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy}:{
+function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy,confirmWithEnter=false}:{
  payload:string;error:string;amount:number;verified:boolean;
- onVerifiedChange:(value:boolean)=>void;busy:boolean;
+ onVerifiedChange:(value:boolean)=>void;busy:boolean;confirmWithEnter?:boolean;
 }){
  const [copyMessage,setCopyMessage]=useState('');
  useEffect(()=>setCopyMessage(''),[payload]);
@@ -173,10 +173,12 @@ function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy}:{
    {error||'QR Code Pix indisponível.'} Um administrador deve cadastrar a chave, o nome e a cidade em Configurações.
   </p>}
   <p className="counter-pix-warning">O QR Code não confirma o pagamento. Confira no aplicativo do banco se o dinheiro realmente entrou antes de registrar a venda.</p>
-  <label className="counter-pix-check">
-   <input type="checkbox" checked={verified} disabled={!payload||busy} onChange={e=>onVerifiedChange(e.target.checked)}/>
-   <span>Conferi no banco: o Pix de <strong>{cash(amount)}</strong> foi recebido.</span>
-  </label>
+  {confirmWithEnter
+   ? <p className="counter-pix-enter-hint">Após conferir o Pix no banco, pressione <kbd>Enter</kbd> para confirmar o recebimento e finalizar a venda.</p>
+   : <label className="counter-pix-check">
+      <input type="checkbox" checked={verified} disabled={!payload||busy} onChange={e=>onVerifiedChange(e.target.checked)}/>
+      <span>Conferi no banco: o Pix de <strong>{cash(amount)}</strong> foi recebido.</span>
+     </label>}
  </div>;
 }
 
@@ -251,7 +253,8 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
   if(busy)return;
   if(!Number.isFinite(total)||totalCents<=0||totalCents>99999999){setError('O total precisa ser maior que zero e inferior a R$ 1 milhão.');return}
   if(stage==='pix'){
-   if(!fullPix.payload||!pixVerified){setError('Confira o Pix recebido no banco e marque a confirmação antes de registrar a venda.');return}
+   if(!fullPix.payload){setError('Não foi possível gerar o código Pix. Confira a chave nas configurações.');return}
+   // O acionamento de Enter ou do botão representa a confirmação manual do recebimento.
    onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}]);return;
   }
   if(stage==='confirm'&&selected){onConfirm([{method:selected,amount:totalCents/100,tendered_amount:null}]);return}
@@ -323,9 +326,9 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
    {stage==='pix'&&<section className="counter-pay-body counter-pay-pix">
     <h3>Receber via Pix</h3>
     <PixCodePanel payload={fullPix.payload} error={fullPix.error} amount={total}
-     verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy}/>
-    <button type="button" className="counter-pay-finish" disabled={busy||!pixVerified||!fullPix.payload}
-     onClick={confirm}>{busy?'Salvando...':'Recebi o Pix · Confirmar venda'}</button>
+     verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy} confirmWithEnter/>
+    <button type="button" className="counter-pay-finish" disabled={busy||!fullPix.payload}
+     onClick={confirm}>{busy?'Salvando...':'Recebi o Pix · Finalizar (Enter)'}</button>
     <button type="button" className="counter-pay-back" disabled={busy} onClick={()=>{setPixVerified(false);setStage('choose')}}>Alterar forma de pagamento</button>
    </section>}
    {stage==='confirm'&&<section className="counter-pay-body counter-pay-ready">
