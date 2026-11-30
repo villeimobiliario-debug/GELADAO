@@ -178,7 +178,7 @@ function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy,confi
    : <label className="counter-pix-check">
       <input type="checkbox" checked={verified} disabled={!payload||busy} onChange={e=>onVerifiedChange(e.target.checked)}/>
       <span>Conferi no banco: o Pix de <strong>{cash(amount)}</strong> foi recebido.</span>
-     </label>
+     </label>}
  </div>;
 }
 
