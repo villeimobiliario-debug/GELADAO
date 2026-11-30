@@ -429,6 +429,9 @@ function App(){
  const [settings,setSettings]=useState<Settings>({store_name:'GELADÃO',store_subtitle:'Distribuidora de Bebidas',store_phone:'',store_address:'',receipt_footer:'Obrigado pela preferência!',auto_print:false,pix_key:'',pix_receiver:'',pix_city:'',pix_key_type:'auto'});
  const [period,setPeriod]=useState('hoje'),[start,setStart]=useState(''),[end,setEnd]=useState('');
  const [query,setQuery]=useState(''),[customerQuery,setCustomerQuery]=useState(''),[orderQuery,setOrderQuery]=useState('');
+ const [showExcludedOrders,setShowExcludedOrders]=useState(false);
+ const [selectedOrderIds,setSelectedOrderIds]=useState<string[]>([]);
+ const [excludingOrders,setExcludingOrders]=useState(false);
  const [saleOpen,setSaleOpen]=useState(false),[saleChannel,setSaleChannel]=useState<'balcao'|'delivery'>('delivery'),[editing,setEditing]=useState<Order|null>(null);
  const [counterSaleFormat,setCounterSaleFormat]=useState<SaleFormat>('unidade'),[counterChoosingFormat,setCounterChoosingFormat]=useState(false);
  const [counterRemoveOpen,setCounterRemoveOpen]=useState(false);
@@ -756,7 +759,34 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
    setNotice('Pedido #'+o.order_number+' devolvido à coluna Pedidos. Informações de pagamento preservadas.');
   }catch(err){showError(err)}
  }
- async function cancel(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){setNotice('Uma venda fiada não pode ser cancelada pelo histórico: o saldo precisa de estorno auditável.');return}if(!admin||!window.confirm('Cancelar pedido #'+o.order_number+'? O estoque controlado será devolvido, mas o sistema NÃO estorna pagamentos. Confirme o estorno manualmente quando necessário.'))return;try{const{error}=await sb.rpc('cancel_order',{p_order_id:o.id,p_expected_version:o.version});if(error)throw error;await refresh()}catch(err){showError(err)}}
+ async function excludeOrders(chosen:Order[]){
+  if(!admin||excludingOrders||!chosen.length)return;
+  if(chosen.length>100){setNotice('Selecione no máximo 100 vendas por operação.');return}
+  if(chosen.some(o=>o.status!=='active')){setNotice('Selecione somente vendas ativas.');return}
+  const amount=chosen.reduce((sum,o)=>sum+Number(o.total),0);
+  const instruction='EXCLUIR '+chosen.length;
+  const confirmation=window.prompt(
+   'ATENÇÃO: você está prestes a excluir '+chosen.length+' venda(s), totalizando '+cash(amount)+
+   '. Elas sumirão do histórico normal e dos indicadores. O estoque controlado será devolvido. '+
+   'Pagamentos Pix, cartão ou dinheiro NÃO serão estornados no banco ou na maquininha. '+
+   'Fiados que já receberam pagamentos não podem ser excluídos. '+
+   'Esta operação mantém uma trilha de auditoria.\n\nDigite '+instruction+' para confirmar:'
+  );
+  if(confirmation!==instruction)return;
+  setExcludingOrders(true);
+  try{
+   const {data,error}=await sb.rpc('exclude_test_orders',{
+    p_orders:chosen.map(o=>({id:o.id,version:o.version}))
+   });
+   if(error)throw error;
+   const excludedIds=new Set(chosen.map(o=>o.id));
+   setSelectedOrderIds(ids=>ids.filter(id=>!excludedIds.has(id)));
+   await refresh();
+   setNotice((typeof data==='number'?data:chosen.length)+' venda(s) excluída(s) do histórico e dos indicadores. O registro de auditoria foi preservado.');
+  }catch(err){
+   showError(err);
+  }finally{setExcludingOrders(false)}
+ }
  function print(o:Order){setNotice('Preparando cupom #'+o.order_number+' para a impressora de 80 mm...');void (async()=>{try{
    const [{data,error},{data:paymentParts,error:payError},{data:creditSummary,error:creditError}]=await Promise.all([
     sb.from('order_items').select('*').eq('order_id',o.id),
@@ -847,6 +877,11 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
  const chosenCreditReceipts=creditReceipts.filter(row=>row.customer_id===creditSelectedCustomer);
  const creditOrderIds=new Set(creditBalances.map(x=>x.order_id));
  const activeOrders=orders.filter(o=>o.status==='active');
+ const visibleHistory=orders.filter(o=>(showExcludedOrders||o.status==='active')&&
+  (String(o.order_number)+' '+(o.customer_name||'')+' '+(o.customer_phone||'')).toLowerCase().includes(orderQuery.toLowerCase()));
+ const selectedActiveOrders=activeOrders.filter(o=>selectedOrderIds.includes(o.id));
+ const historyActive=visibleHistory.filter(o=>o.status==='active');
+ const allVisibleSelected=historyActive.length>0&&historyActive.every(o=>selectedOrderIds.includes(o.id));
  const filtered=useMemo(()=>activeOrders.filter(o=>{const d=day(o.sold_at),today=shortDay(new Date()),prev=shortDay(new Date(Date.now()-86400000));const last=shortDay(new Date(Date.now()-6*86400000));if(period==='hoje')return d===today;if(period==='ontem')return d===prev;if(period==='7dias')return d>=last&&d<=today;if(period==='mes')return d.slice(0,7)===today.slice(0,7);return (!start||d>=start)&&(!end||d<=end)}),[activeOrders,period,start,end]);
  const sum=filtered.reduce((s,o)=>s+Number(o.total),0),gross=filtered.reduce((s,o)=>s+Number(o.subtotal)-Number(o.discount)-Number(o.cost_total),0);
  const sums={balcao:filtered.filter(x=>x.channel==='balcao').reduce((s,o)=>s+Number(o.total),0),delivery:filtered.filter(x=>x.channel==='delivery').reduce((s,o)=>s+Number(o.total),0)};
@@ -995,9 +1030,53 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
  {page==='estoque'&&<StockPage products={products} categories={cats} operators={staffMembers} admin={Boolean(admin)} onReload={refresh}/>}
  {page==='produtos'&&<><div className="toolbar"><div><h2>Produtos e categorias</h2><p>Preço de custo, venda e estoque opcional</p></div>{admin&&<button className="primary" onClick={()=>openProduct()}>+ Cadastrar produto</button>}</div><input className="fullsearch" placeholder="Buscar produto, código de barras ou SKU" value={query} onChange={e=>setQuery(e.target.value)}/><section className="card"><div className="tablewrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th></th></tr></thead><tbody>{products.filter(p=>(p.name+' '+p.barcode+' '+p.sku).toLowerCase().includes(query.toLowerCase())).map(p=><tr key={p.id}><td><b>{p.name}</b><small>{p.unit} · {p.active?'Ativo':'Inativo'}</small></td><td>{cats.find(x=>x.id===p.category_id)?.name||'Outros'}</td><td>{cash(Number(p.purchase_price))}</td><td>{cash(Number(p.sale_price))}</td><td>{p.track_stock?String(p.stock_qty):'Não controlado'}</td><td>{admin&&<button className="outline" onClick={()=>openProduct(p)}>Editar</button>}</td></tr>)}</tbody></table></div></section>{admin&&<section className="card categories"><h3>Categorias</h3><div className="actions">{cats.map(c=><span className="chip" key={c.id}>{c.name}</span>)}</div><div className="actions"><input placeholder="Nova categoria" value={catName} onChange={e=>setCatName(e.target.value)}/><button className="outline" onClick={()=>void addCategory()}>Adicionar</button></div></section>}</>}
  {page==='clientes'&&<><div className="toolbar"><h2>Clientes</h2><button className="primary" onClick={()=>openCustomer()}>+ Novo cliente</button></div><input className="fullsearch" placeholder="Buscar por nome ou telefone" value={customerQuery} onChange={e=>setCustomerQuery(e.target.value)}/><section className="card"><div className="tablewrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th></th></tr></thead><tbody>{customers.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(customerQuery.toLowerCase())).map(c=><tr key={c.id}><td>{c.name||'—'}</td><td>{c.phone||'—'}</td><td>{[c.street,c.house_number,c.neighborhood].filter(Boolean).join(', ')||'—'}</td><td>{orders.filter(o=>o.customer_id===c.id&&o.status==='active').length}</td><td><button className="outline" onClick={()=>openCustomer(c)}>Editar</button></td></tr>)}</tbody></table></div></section></>}
- {page==='relatorios'&&<><div className="toolbar"><h2>Histórico de vendas</h2><div className="actions"><input placeholder="Número, nome ou telefone" value={orderQuery} onChange={e=>setOrderQuery(e.target.value)}/><button className="outline" onClick={()=>{const rows=[['Pedido','Data','Canal','Total','Pagamento'],...orders.map(o=>[String(o.order_number),fmt(o.sold_at),o.channel,String(o.total),o.payment_status])];const csv=rows.map(r=>r.map(v=>'"'+v.replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv'}));a.download='geladao-vendas.csv';a.click();URL.revokeObjectURL(a.href)}}>Exportar CSV</button></div></div><section className="card"><div className="tablewrap"><table><thead><tr><th>Pedido</th><th>Data</th><th>Canal</th><th>Total</th><th>Pagamento</th><th>Ações</th></tr></thead><tbody>{orders.filter(o=>(String(o.order_number)+' '+o.customer_name+' '+o.customer_phone).toLowerCase().includes(orderQuery.toLowerCase())).map(o=><tr key={o.id}><td>#{o.order_number}{o.status==='cancelled'?' · Cancelado':''}</td><td>{fmt(o.sold_at)}</td><td>{o.channel}</td><td>{cash(Number(o.total))}</td><td>{creditBalances.some(c=>c.order_id===o.id)?
-  (Number(creditBalances.find(c=>c.order_id===o.id)?.balance||0)===0?'Conta quitada':'Fiado: '+cash(Number(creditBalances.find(c=>c.order_id===o.id)?.balance||0)))
-  :(o.payment_status==='paid'?'Recebido':'Pendente')}</td><td><div className="actions"><button className="outline" onClick={()=>print(o)}>Imprimir</button>{o.status==='active'&&<><button className="outline" onClick={()=>void editSale(o)}>Editar</button>{admin&&<button className="danger" onClick={()=>void cancel(o)}>Cancelar</button>}</>}</div></td></tr>)}</tbody></table></div></section></>}
+ {page==='relatorios'&&<><div className="toolbar"><h2>Histórico de vendas</h2>
+  <div className="actions"><input placeholder="Número, nome ou telefone" value={orderQuery} onChange={e=>setOrderQuery(e.target.value)}/>
+   {admin&&<label className="history-excluded-toggle"><input type="checkbox" checked={showExcludedOrders}
+    onChange={e=>setShowExcludedOrders(e.target.checked)}/> Ver canceladas</label>}
+   <button className="outline" onClick={()=>{
+    const rows=[['Pedido','Data','Canal','Total','Pagamento'],...activeOrders.map(o=>[String(o.order_number),fmt(o.sold_at),o.channel,String(o.total),o.payment_status])];
+    const csv=rows.map(r=>r.map(v=>'"'+v.replace(/"/g,'""')+'"').join(';')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv'}));
+    a.download='geladao-vendas.csv';a.click();URL.revokeObjectURL(a.href);
+   }}>Exportar CSV</button>
+  </div></div>
+  {admin&&<div className="history-batch-toolbar">
+   <span>Selecione vendas finalizadas para excluir. A exclusão devolve estoque e retira dos relatórios.</span>
+   <button className="danger" type="button" disabled={!selectedActiveOrders.length||excludingOrders}
+    onClick={()=>void excludeOrders(selectedActiveOrders)}>
+    {excludingOrders?'Excluindo...':'Excluir selecionadas ('+selectedActiveOrders.length+')'}
+   </button>
+  </div>}
+  <section className="card"><div className="tablewrap"><table>
+   <thead><tr>
+    {admin&&<th><input type="checkbox" aria-label="Selecionar todas as vendas ativas nesta lista"
+     checked={allVisibleSelected}
+     onChange={e=>{const ids=new Set(historyActive.map(o=>o.id));
+      setSelectedOrderIds(prev=>e.target.checked?[...new Set([...prev,...ids])]:prev.filter(id=>!ids.has(id)));
+     }}/></th>}
+    <th>Pedido</th><th>Data</th><th>Canal</th><th>Total</th><th>Pagamento</th><th>Ações</th>
+   </tr></thead>
+   <tbody>{visibleHistory.map(o=><tr key={o.id} className={o.status==='cancelled'?'history-excluded-row':''}>
+    {admin&&<td>{o.status==='active'&&<input type="checkbox"
+     aria-label={'Selecionar venda '+o.order_number} checked={selectedOrderIds.includes(o.id)}
+     onChange={e=>setSelectedOrderIds(prev=>e.target.checked?[...new Set([...prev,o.id])]:prev.filter(id=>id!==o.id))}/>}</td>}
+    <td>#{o.order_number}{o.status==='cancelled'?' · Cancelada':''}</td>
+    <td>{fmt(o.sold_at)}</td><td>{o.channel}</td><td>{cash(Number(o.total))}</td>
+    <td>{creditBalances.some(c=>c.order_id===o.id)?
+     (Number(creditBalances.find(c=>c.order_id===o.id)?.balance||0)===0?'Conta quitada':'Fiado: '+cash(Number(creditBalances.find(c=>c.order_id===o.id)?.balance||0)))
+     :(o.payment_status==='paid'?'Recebido':'Pendente')}</td>
+    <td><div className="actions">
+     <button className="outline" onClick={()=>print(o)}>Imprimir</button>
+     {o.status==='active'&&<>
+      <button className="outline" onClick={()=>void editSale(o)}>Editar</button>
+      {admin&&<button className="danger" type="button" disabled={excludingOrders}
+       onClick={()=>void excludeOrders([o])}>Excluir</button>}
+     </>}
+    </div></td>
+   </tr>)}</tbody></table>
+   {!visibleHistory.length&&<p className="history-empty">Nenhuma venda encontrada nesta lista.</p>}
+  </div></section></>}
  {page==='config'&&<section className="card settings"><h2>Configurações da distribuidora</h2><form onSubmit={saveSettings}><label>Nome<input disabled={!admin} value={settings.store_name} onChange={e=>setSettings(s=>({...s,store_name:e.target.value}))}/></label><label>Subtítulo<input disabled={!admin} value={settings.store_subtitle} onChange={e=>setSettings(s=>({...s,store_subtitle:e.target.value}))}/></label><label>Telefone<input disabled={!admin} value={settings.store_phone||''} onChange={e=>setSettings(s=>({...s,store_phone:e.target.value}))}/></label><label>Endereço no cupom<input disabled={!admin} value={settings.store_address||''} onChange={e=>setSettings(s=>({...s,store_address:e.target.value}))}/></label><label>Rodapé do cupom<input disabled={!admin} value={settings.receipt_footer||''} onChange={e=>setSettings(s=>({...s,receipt_footer:e.target.value}))}/></label><fieldset className="settings-pix">
   <legend>Pix no caixa · QR Code</legend>
   <p>Cadastre a chave Pix que recebe o dinheiro. Ao selecionar Pix no Balcão, o QR Code será calculado com o valor exato da venda. Não há confirmação automática do banco.</p>
