@@ -157,6 +157,18 @@ function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy,confi
   try{await navigator.clipboard.writeText(payload);setCopyMessage('Código Pix copiado.')}
   catch{setCopyMessage('Selecione o código abaixo e copie manualmente.')}
  };
+ if(confirmWithEnter){
+  return <div className="counter-pix-panel counter-pix-panel-simple">
+   {payload?<div className="counter-pix-qr" aria-label={'QR Code Pix para '+cash(amount)}>
+    <QRCodeSVG value={payload} size={320} level="M" marginSize={2}/>
+   </div>:<p className="counter-pix-setup" role="alert">
+    {error||'QR Code Pix indisponível.'} Confira os dados Pix nas configurações.
+   </p>}
+   {payload&&<p className="counter-pix-enter-hint">
+    Após conferir o recebimento no banco, pressione <kbd>Enter</kbd> para finalizar.
+   </p>}
+  </div>;
+ }
  return <div className="counter-pix-panel">
   <div className="counter-pix-value"><span>Valor do QR Code</span><strong>{cash(amount)}</strong></div>
   {payload?<div className="counter-pix-content">
@@ -305,14 +317,14 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopPropagation();confirm()}
  };
  return <div className="counter-pay-overlay">
-  <div className="counter-pay-dialog" role="dialog" aria-modal="true" aria-label="Finalizar venda"
+  <div className={stage==='pix'?'counter-pay-dialog counter-pay-dialog-pix':'counter-pay-dialog'} role="dialog" aria-modal="true" aria-label="Finalizar venda"
    tabIndex={-1} ref={dialogRef} onKeyDown={keys}>
    <header className="counter-pay-header"><div><small>GELADÃO · FRENTE DE CAIXA</small><h2>Finalizar venda</h2></div>
     <button type="button" aria-label="Voltar à venda" onClick={onClose} disabled={busy}>×</button></header>
    <div className="counter-pay-total"><span>TOTAL A PAGAR</span><strong>{cash(total)}</strong></div>
-   <div className="counter-pay-discount"><label htmlFor="counter-discount">Desconto (R$)</label>
+   {stage!=='pix'&&<div className="counter-pay-discount"><label htmlFor="counter-discount">Desconto (R$)</label>
     <input id="counter-discount" type="number" min="0" step=".01" disabled={busy} value={discount}
-     onChange={e=>onDiscountChange(e.target.value)}/></div>
+     onChange={e=>onDiscountChange(e.target.value)}/></div>}
    {stage==='choose'&&<section className="counter-pay-body"><h3>Forma de pagamento</h3>
     <div className="counter-pay-options">
      <button type="button" onClick={()=>chooseMethod('dinheiro')}><kbd>1</kbd><span>▤</span><strong>Dinheiro</strong></button>
@@ -327,9 +339,6 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     <h3>Receber via Pix</h3>
     <PixCodePanel payload={fullPix.payload} error={fullPix.error} amount={total}
      verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy} confirmWithEnter/>
-    <button type="button" className="counter-pay-finish" disabled={busy||!fullPix.payload}
-     onClick={confirm}>{busy?'Salvando...':'Recebi o Pix · Finalizar (Enter)'}</button>
-    <button type="button" className="counter-pay-back" disabled={busy} onClick={()=>{setPixVerified(false);setStage('choose')}}>Alterar forma de pagamento</button>
    </section>}
    {stage==='confirm'&&<section className="counter-pay-body counter-pay-ready">
     <h3>{selected?payNames[selected]:''}</h3><p>Pagamento integral de <strong>{cash(total)}</strong></p>
@@ -388,7 +397,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     <p className="counter-pay-hint">Digite a forma, o valor e Enter. Valor vazio usa o saldo restante. Backspace desfaz a última parcela.</p>
    </section>}
    {(error||externalError)&&<p className="counter-pay-error" role="alert">{error||externalError}</p>}
-   <footer className="counter-pay-footer"><span>Esc · Voltar</span><span>Enter · Avançar / Confirmar</span></footer>
+   {stage!=='pix'&&<footer className="counter-pay-footer"><span>Esc · Voltar</span><span>Enter · Avançar / Confirmar</span></footer>}
   </div>
  </div>;
 }
