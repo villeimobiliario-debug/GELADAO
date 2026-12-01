@@ -3002,3 +3002,12 @@ thead th{background:#fbfcfe}
  .history-batch-toolbar{align-items:stretch}
  .history-batch-toolbar .danger{width:100%}
 }
+
+/* Produtos: exclusão com um clique e restauração sem janela extra. */
+.product-search-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.product-search-tools .fullsearch{flex:1 1 270px;margin:0}
+.product-archived-toggle{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:740;color:#395f87;white-space:nowrap;cursor:pointer}
+.product-archived-toggle input{width:18px;height:18px;accent-color:#195fc5}
+.product-archived-row{background:#f8f9fb;opacity:.78}
+.product-archived-row .outline{opacity:1}
+@media(max-width:680px){.product-search-tools{align-items:stretch}.product-archived-toggle{padding:4px 0}}
