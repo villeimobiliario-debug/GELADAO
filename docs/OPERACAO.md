@@ -114,3 +114,13 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - Em Sem categoria: ver produtos antigos sem categoria, cadastrar item opcionalmente sem categoria.
 - Excluir e restaurar com Mostrar excluídos, conferir contadores e filtros.
 - Criar categoria e cadastrar primeiro produto; confirmar fluxo em celular e desktop.
+
+## Personalização de categorias: nome e figurinha
+- A tela **Produtos → Categorias** apresenta **Editar nome e figurinha** em cada categoria cadastrada, apenas para administradores.
+- O editor permite mudar o nome (2 a 80 caracteres), escolher entre 16 figurinhas/ícones prontos ou colar outro emoji, e visualizar uma prévia antes de salvar.
+- **Nova categoria** usa o mesmo seletor de ícones, com o valor inicial 📦.
+- A figurinha é persistida em `public.categories.icon`; a migração inicial preenche os pictogramas anteriores de Água, Cervejas, Refrigerantes, Energéticos, Gelo e Carvão, sem modificar seus IDs.
+- O nome e a figurinha são alterados via `UPDATE public.categories` e políticas RLS existentes `categories_admin_update`; não existem novas autorizações para operadores.
+- Ao salvar uma categoria, o identificador **não muda**. Produtos cadastrados, estoque, vendas, histórico e demais dados continuam associados à mesma categoria.
+- Dentro de uma categoria, **Editar categoria** também abre o editor. O grupo automático **Sem categoria** não pode ser renomeado porque não é uma categoria persistida.
+- Verificar em desktop e mobile: criar com emoji, renomear e trocar emoji, retornar ao catálogo, atualizar página e confirmar persistência; tentar nome duplicado e verificar tratamento do erro.
