@@ -124,3 +124,11 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - Ao salvar uma categoria, o identificador **não muda**. Produtos cadastrados, estoque, vendas, histórico e demais dados continuam associados à mesma categoria.
 - Dentro de uma categoria, **Editar categoria** também abre o editor. O grupo automático **Sem categoria** não pode ser renomeado porque não é uma categoria persistida.
 - Verificar em desktop e mobile: criar com emoji, renomear e trocar emoji, retornar ao catálogo, atualizar página e confirmar persistência; tentar nome duplicado e verificar tratamento do erro.
+
+## Cadastro de produto simplificado
+- Depois de entrar na categoria em **Produtos**, o formulário **Cadastrar produto** não oferece mais seletor de Categoria: o ID da categoria já é atribuído automaticamente ao abrir o cadastro.
+- Os campos visuais **Código de barras**, **SKU** e **Código de barras do fardo** foram ocultados do cadastro e da edição, por não serem usados no fluxo simplificado de operação.
+- Códigos antigos continuam preservados nos registros do banco de dados e no payload de atualização de produto; a simplificação não limpa dados históricos nem desativa a leitura de códigos já existentes no caixa.
+- Produtos da seção **Sem categoria** continuam sendo cadastrados sem categoria. Editar produtos existentes mantém a categoria original.
+- Continuam disponíveis: Nome, Unidade, Preço de compra, Preço de venda, Vender também em fardos, Controlar estoque, Produto ativo e Salvar produto.
+- Mudança somente na interface: não exige migração SQL nem altera pedidos, preços ou saldos existentes.
