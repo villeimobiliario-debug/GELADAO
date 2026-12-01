@@ -139,3 +139,11 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - Venda igual a zero ou preços inválidos exibem um travessão, evitando divisão por zero. Venda inferior ao custo exibe percentual negativo em vermelho; margem zero aparece em tom neutro.
 - É uma estimativa por unidade **antes de taxas, impostos, fretes e despesas**; não corresponde ao lucro líquido. Para produto com estoque controlado, a edição usa o custo médio já apresentado pelo sistema.
 - O indicador é somente de leitura, não altera nem salva preços, percentuais ou dados de produtos, e funciona em computador e celular.
+
+## Falha ao confirmar pagamento com estoque zerado (01/12/2026)
+- Diagnóstico em registros reais: tentativas de checkout no cartão falharam com `Estoque insuficiente de SPATEN LN`. O produto estava com **Controlar estoque** ativado e **quantidade zero**; o backend negou a venda corretamente e não gravou pedido.
+- A interface exibia `[object Object]` porque tentava converter um erro PostgREST simples em string. O novo tratamento lê `error.message` e apresenta a causa em linguagem clara, sem criar venda inexistente.
+- Ao ocorrer estoque insuficiente, a tela de pagamento informa que a venda não foi registrada, orienta acessar **Estoque** para fazer entrada do produto ou revisar a opção de controle, e oferece **Voltar ao Balcão e corrigir**, preservando os itens do carrinho.
+- Se o cartão já foi cobrado na maquininha, a tela alerta para **não cobrar novamente**. Após regularizar estoque e concluir uma venda com êxito, o Balcão mantém o retorno já existente à nova venda, com o foco no campo de produtos.
+- O backend e as regras de saldo não foram afrouxados. Nenhum estoque foi alterado nem qualquer venda de teste lançada nesta correção.
+- Testes automatizados reproduzem a resposta `{message:'Estoque insuficiente de SPATEN LN', code:'P0001'}` e verificam que a mensagem real aparece corretamente.
