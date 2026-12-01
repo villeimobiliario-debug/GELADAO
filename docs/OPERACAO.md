@@ -96,3 +96,21 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - Nenhuma mudança nas RPCs, vendas, valores, caixa, fiados, autenticação, impressão ou regras de estoque. Layout e UX mobile somente.
 - As telas de vendas cobrem a navegação inferior enquanto um formulário/modal está aberto.
 - Checklist mobile de QA: 360x780 e 390x844 (Android/iPhone), 720px, toque em todos os botões, simular venda balcão/delivery sem confirmar compra real, rolagem do resumo, teclado virtual e nenhuma quebra de menu. Testar também desktop 1024/1440.
+
+## Produtos: navegação por categorias (desktop e mobile)
+- **Produtos** agora abre uma tela com os cartões das categorias cadastradas e suas quantidades de produtos ativos; não exibe mais todos os produtos misturados.
+- Ao tocar ou clicar em uma categoria, aparecem somente seus produtos. O botão **Todas as categorias** retorna ao catálogo.
+- Dentro de cada categoria há busca específica por nome, código de barras ou SKU e opção para o administrador **Mostrar excluídos**, **Editar**, **Excluir** e **Restaurar**. São mantidas as regras de exclusão lógica, estoque e histórico.
+- O botão **+ Adicionar produto** fica na categoria aberta e preenche automaticamente o campo Categoria. O operador pode alterar a categoria pelo seletor do formulário, se necessário.
+- **Sem categoria** exibe produtos antigos sem vínculo de categoria e permite novos cadastros sem categoria. Não há migração de registros existentes nem alteração automática dos produtos.
+- Administradores podem criar categorias pela opção **+ Nova categoria** na tela inicial. Depois de salvar, o sistema abre a categoria nova para cadastrar produtos.
+- Categorias vazias aparecem normalmente. Categorias inativas podem ser consultadas, mas não permitem cadastrar produtos novos.
+- A nova navegação é aplicada tanto no desktop quanto no mobile; os demais módulos, vendas, fiados e banco permanecem inalterados.
+
+### Verificação funcional
+- Abrir Produtos: mostrar somente categorias, incluindo Sem categoria.
+- Abrir Cervejas, buscar produto, editar e voltar; as categorias permanecem separadas.
+- Adicionar produto dentro de Cervejas: formulário já seleciona Cervejas.
+- Em Sem categoria: ver produtos antigos sem categoria, cadastrar item opcionalmente sem categoria.
+- Excluir e restaurar com Mostrar excluídos, conferir contadores e filtros.
+- Criar categoria e cadastrar primeiro produto; confirmar fluxo em celular e desktop.
