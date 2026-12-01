@@ -16,6 +16,7 @@ type Order={id:string;order_number:number;channel:'delivery'|'balcao';stage:'ped
 type CreditBalance={id:string;order_id:string;customer_id:string;credit_amount:number;paid_amount:number;balance:number;created_at:string;created_by:string;order_number:number;total:number;sold_at:string;order_note:string|null;order_status:string};
 type CreditReceipt={id:string;customer_id:string;amount:number;method:'dinheiro'|'pix'|'cartao';note:string|null;request_id:string;received_at:string;created_by:string};
 type CreditAllocation={receipt_id:string;credit_sale_id:string;amount:number};
+type ExclusionBatchResult={requested_count:number;excluded_count:number;blocked_count:number;blocked:{order_number:number;reason:string}[]};
 type CreditOrderItem={id:string;product_name:string;quantity:number;unit_price:number;line_total:number};
 type SaleFormat='unidade'|'fardo';
 type Line={product:Product;quantity:number;unit_price:number;sale_format:SaleFormat;units_per_fardo:number};
@@ -439,6 +440,7 @@ function App(){
  const [showExcludedOrders,setShowExcludedOrders]=useState(false);
  const [selectedOrderIds,setSelectedOrderIds]=useState<string[]>([]);
  const [excludingOrders,setExcludingOrders]=useState(false);
+ const [exclusionFeedback,setExclusionFeedback]=useState('');
  const [saleOpen,setSaleOpen]=useState(false),[saleChannel,setSaleChannel]=useState<'balcao'|'delivery'>('delivery'),[editing,setEditing]=useState<Order|null>(null);
  const [counterSaleFormat,setCounterSaleFormat]=useState<SaleFormat>('unidade'),[counterChoosingFormat,setCounterChoosingFormat]=useState(false);
  const [counterRemoveOpen,setCounterRemoveOpen]=useState(false);
@@ -820,16 +822,28 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   // A selecao de vendas e o clique em Excluir constituem a acao do operador.
   // Nao exigir janela extra nem texto de confirmacao.
   setExcludingOrders(true);
+  setExclusionFeedback('');
   try{
-   const {data,error}=await sb.rpc('exclude_test_orders',{
+   const {data,error}=await sb.rpc('exclude_test_orders_safe',{
     p_orders:chosen.map(o=>({id:o.id,version:o.version}))
    });
    if(error)throw error;
-   const excludedIds=new Set(chosen.map(o=>o.id));
-   setSelectedOrderIds(ids=>ids.filter(id=>!excludedIds.has(id)));
+   const result=data as ExclusionBatchResult|null;
+   if(!result||!Number.isInteger(result.excluded_count)||!Array.isArray(result.blocked))
+    throw new Error('Resposta inválida ao excluir vendas. Atualize o histórico e tente novamente.');
+   const blockedNumbers=result.blocked
+    .map(item=>'#'+item.order_number).join(', ');
+   const message=result.excluded_count+' venda(s) excluída(s) do histórico e dos indicadores.'+
+    (result.blocked_count>0
+     ?' '+result.blocked_count+' venda(s) mantida(s) por possuir recebimento fiado: '+blockedNumbers+'.'
+     :'')+
+    ' Os registros de auditoria foram preservados.';
+   setSelectedOrderIds([]);
    await refresh();
-   setNotice((typeof data==='number'?data:chosen.length)+' venda(s) excluída(s) do histórico e dos indicadores. O registro de auditoria foi preservado.');
+   setExclusionFeedback(message);
+   setNotice(message);
   }catch(err){
+   setExclusionFeedback(err instanceof Error?err.message:String(err));
    showError(err);
   }finally{setExcludingOrders(false)}
  }
@@ -1094,6 +1108,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
     {excludingOrders?'Excluindo...':'Excluir selecionadas ('+selectedActiveOrders.length+')'}
    </button>
   </div>}
+  {exclusionFeedback&&<p className="history-exclusion-feedback" role="status">{exclusionFeedback}</p>}
   <section className="card"><div className="tablewrap"><table>
    <thead><tr>
     {admin&&<th><input type="checkbox" aria-label="Selecionar todas as vendas ativas nesta lista"
