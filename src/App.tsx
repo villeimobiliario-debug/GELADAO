@@ -436,6 +436,8 @@ function App(){
  const [settings,setSettings]=useState<Settings>({store_name:'GELADÃO',store_subtitle:'Distribuidora de Bebidas',store_phone:'',store_address:'',receipt_footer:'Obrigado pela preferência!',auto_print:false,pix_key:'',pix_receiver:'',pix_city:'',pix_key_type:'auto'});
  const [period,setPeriod]=useState('hoje'),[start,setStart]=useState(''),[end,setEnd]=useState('');
  const [query,setQuery]=useState(''),[customerQuery,setCustomerQuery]=useState(''),[orderQuery,setOrderQuery]=useState('');
+ const [showArchivedProducts,setShowArchivedProducts]=useState(false);
+ const [changingProductId,setChangingProductId]=useState<string|null>(null);
  const [showExcludedOrders,setShowExcludedOrders]=useState(false);
  const [selectedOrderIds,setSelectedOrderIds]=useState<string[]>([]);
  const [excludingOrders,setExcludingOrders]=useState(false);
@@ -887,6 +889,22 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
  const {error}=await sb.rpc('save_product',{p_data:record,p_product_id:editProduct?.id||null});if(error)throw error;
  setNewProduct(false);setEditProduct(null);await refresh()
  }catch(err){showError(err)}finally{setBusy(false)}}
+ async function setProductAvailability(p:Product,active:boolean){
+  if(!admin||changingProductId||busy||p.active===active)return;
+  setChangingProductId(p.id);
+  try{
+   const {error}=await sb.rpc('set_product_active',{p_product_id:p.id,p_active:active});
+   if(error)throw error;
+   setProducts(items=>items.map(item=>item.id===p.id?{...item,active}:item));
+   if(!active){
+    setCart(items=>items.filter(item=>item.product.id!==p.id));
+    if(counterPendingProductId===p.id)setCounterPendingProductId(null);
+   }
+   setNotice(active?'Produto restaurado e disponível para venda.':'Produto excluído do cadastro operacional. O histórico de vendas foi preservado.');
+   await refresh();
+  }catch(err){showError(err)}
+  finally{setChangingProductId(null)}
+ }
  function openProduct(p?:Product){setEditProduct(p||null);setProductForm({name:p?.name||'',category_id:String(p?.category_id||''),barcode:p?.barcode||'',sku:p?.sku||'',unit:p?.unit||'UN',purchase_price:String(p?.purchase_price||0),sale_price:String(p?.sale_price||0),track_stock:p?.track_stock||false,stock_qty:String(p?.stock_qty||0),min_stock:String(p?.min_stock||0),active:p?.active??true,
 fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo||12),fardo_sale_price:String(p?.fardo_sale_price||0),fardo_barcode:p?.fardo_barcode||''});setNewProduct(true)}
  async function saveCustomer(e:FormEvent){e.preventDefault();if(!custForm.name.trim()&&!custForm.phone.trim()){setNotice('Informe nome ou telefone.');return}setBusy(true);try{const record={name:custForm.name||null,phone:custForm.phone||null,street:custForm.street||null,neighborhood:custForm.neighborhood||null,house_number:custForm.house_number||null,complement:custForm.complement||null};const r=editCustomer?await sb.from('customers').update(record).eq('id',editCustomer.id):await sb.from('customers').insert(record);if(r.error)throw r.error;setNewCustomer(false);setEditCustomer(null);await refresh()}catch(err){showError(err)}finally{setBusy(false)}}
@@ -1074,7 +1092,26 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   </div>
  </div>}
  {page==='estoque'&&<StockPage products={products} categories={cats} operators={staffMembers} admin={Boolean(admin)} onReload={refresh}/>}
- {page==='produtos'&&<><div className="toolbar"><div><h2>Produtos e categorias</h2><p>Preço de custo, venda e estoque opcional</p></div>{admin&&<button className="primary" onClick={()=>openProduct()}>+ Cadastrar produto</button>}</div><input className="fullsearch" placeholder="Buscar produto, código de barras ou SKU" value={query} onChange={e=>setQuery(e.target.value)}/><section className="card"><div className="tablewrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th></th></tr></thead><tbody>{products.filter(p=>(p.name+' '+p.barcode+' '+p.sku).toLowerCase().includes(query.toLowerCase())).map(p=><tr key={p.id}><td><b>{p.name}</b><small>{p.unit} · {p.active?'Ativo':'Inativo'}</small></td><td>{cats.find(x=>x.id===p.category_id)?.name||'Outros'}</td><td>{cash(Number(p.purchase_price))}</td><td>{cash(Number(p.sale_price))}</td><td>{p.track_stock?String(p.stock_qty):'Não controlado'}</td><td>{admin&&<button className="outline" onClick={()=>openProduct(p)}>Editar</button>}</td></tr>)}</tbody></table></div></section>{admin&&<section className="card categories"><h3>Categorias</h3><div className="actions">{cats.map(c=><span className="chip" key={c.id}>{c.name}</span>)}</div><div className="actions"><input placeholder="Nova categoria" value={catName} onChange={e=>setCatName(e.target.value)}/><button className="outline" onClick={()=>void addCategory()}>Adicionar</button></div></section>}</>}
+ {page==='produtos'&&<><div className="toolbar"><div><h2>Produtos e categorias</h2><p>Preço de custo, venda e estoque opcional</p></div>{admin&&<button className="primary" onClick={()=>openProduct()}>+ Cadastrar produto</button>}</div>
+ <div className="product-search-tools">
+  <input className="fullsearch" placeholder="Buscar produto, código de barras ou SKU" value={query} onChange={e=>setQuery(e.target.value)}/>
+  {admin&&<label className="product-archived-toggle">
+   <input type="checkbox" checked={showArchivedProducts} onChange={e=>setShowArchivedProducts(e.target.checked)}/> Mostrar excluídos
+  </label>}
+ </div>
+ <section className="card"><div className="tablewrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Ações</th></tr></thead>
+ <tbody>{products.filter(p=>(showArchivedProducts||p.active)&&(p.name+' '+p.barcode+' '+p.sku).toLowerCase().includes(query.toLowerCase())).map(p=><tr key={p.id} className={!p.active?'product-archived-row':''}>
+ <td><b>{p.name}</b><small>{p.unit} · {p.active?'Ativo':'Excluído'}</small></td>
+ <td>{cats.find(x=>x.id===p.category_id)?.name||'Outros'}</td><td>{cash(Number(p.purchase_price))}</td>
+ <td>{cash(Number(p.sale_price))}</td><td>{p.track_stock?String(p.stock_qty):'Não controlado'}</td>
+ <td>{admin&&<div className="actions">
+  <button className="outline" type="button" onClick={()=>openProduct(p)} disabled={Boolean(changingProductId)}>Editar</button>
+  <button type="button" className={p.active?'danger':'outline'} disabled={Boolean(changingProductId)||busy}
+   onClick={()=>void setProductAvailability(p,!p.active)}>
+   {changingProductId===p.id?'Salvando...':p.active?'Excluir':'Restaurar'}
+  </button>
+ </div>}</td></tr>)}</tbody></table></div></section>
+ {admin&&<section className="card categories"><h3>Categorias</h3><div className="actions">{cats.map(c=><span className="chip" key={c.id}>{c.name}</span>)}</div><div className="actions"><input placeholder="Nova categoria" value={catName} onChange={e=>setCatName(e.target.value)}/><button className="outline" onClick={()=>void addCategory()}>Adicionar</button></div></section>}</>}
  {page==='clientes'&&<><div className="toolbar"><h2>Clientes</h2><button className="primary" onClick={()=>openCustomer()}>+ Novo cliente</button></div><input className="fullsearch" placeholder="Buscar por nome ou telefone" value={customerQuery} onChange={e=>setCustomerQuery(e.target.value)}/><section className="card"><div className="tablewrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th></th></tr></thead><tbody>{customers.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(customerQuery.toLowerCase())).map(c=><tr key={c.id}><td>{c.name||'—'}</td><td>{c.phone||'—'}</td><td>{[c.street,c.house_number,c.neighborhood].filter(Boolean).join(', ')||'—'}</td><td>{orders.filter(o=>o.customer_id===c.id&&o.status==='active').length}</td><td><button className="outline" onClick={()=>openCustomer(c)}>Editar</button></td></tr>)}</tbody></table></div></section></>}
  {page==='relatorios'&&<><div className="toolbar"><h2>Histórico de vendas</h2>
   <div className="actions"><input placeholder="Número, nome ou telefone" value={orderQuery} onChange={e=>setOrderQuery(e.target.value)}/>
