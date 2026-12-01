@@ -132,3 +132,10 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - Produtos da seção **Sem categoria** continuam sendo cadastrados sem categoria. Editar produtos existentes mantém a categoria original.
 - Continuam disponíveis: Nome, Unidade, Preço de compra, Preço de venda, Vender também em fardos, Controlar estoque, Produto ativo e Salvar produto.
 - Mudança somente na interface: não exige migração SQL nem altera pedidos, preços ou saldos existentes.
+
+## Indicador automático de margem bruta no cadastro
+- Em **Produtos → categoria → Adicionar produto** e **Editar produto**, um campo discreto abaixo de Preço de compra e Preço de venda mostra **Margem bruta estimada (%)** em tempo real.
+- Fórmula: `(preço de venda - preço de compra) / preço de venda × 100`, diferente da porcentagem de acréscimo sobre o custo (*markup*). Ex.: compra R$ 6,00, venda R$ 10,00 → margem bruta **40,0%**.
+- Venda igual a zero ou preços inválidos exibem um travessão, evitando divisão por zero. Venda inferior ao custo exibe percentual negativo em vermelho; margem zero aparece em tom neutro.
+- É uma estimativa por unidade **antes de taxas, impostos, fretes e despesas**; não corresponde ao lucro líquido. Para produto com estoque controlado, a edição usa o custo médio já apresentado pelo sistema.
+- O indicador é somente de leitura, não altera nem salva preços, percentuais ou dados de produtos, e funciona em computador e celular.
