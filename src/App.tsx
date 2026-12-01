@@ -9,7 +9,7 @@ import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
 
 type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'config';
 type Staff={user_id:string;role:'admin'|'operador';active:boolean;display_name:string};
-type Cat={id:number;name:string;active:boolean};
+type Cat={id:number;name:string;icon:string|null;active:boolean};
 type Product={id:string;category_id:number|null;name:string;sku:string|null;barcode:string|null;unit:string;purchase_price:number;sale_price:number;track_stock:boolean;stock_qty:number;min_stock:number;active:boolean;fardo_enabled:boolean;units_per_fardo:number;fardo_sale_price:number;fardo_barcode:string|null;closed_fardos:number;loose_units:number};
 type Customer={id:string;name:string|null;phone:string|null;street:string|null;neighborhood:string|null;house_number:string|null;complement:string|null;active:boolean};
 type Order={id:string;order_number:number;channel:'delivery'|'balcao';stage:'pedidos'|'entregues'|'aguardando_pagamento';status:string;version:number;customer_id:string|null;customer_name:string|null;customer_phone:string|null;street:string|null;neighborhood:string|null;house_number:string|null;complement:string|null;note:string|null;subtotal:number;delivery_fee:number;discount:number;total:number;cost_total:number;payment_method:string;payment_status:'paid'|'pending';collect_on_delivery:boolean;delivery_collection_amount:number|null;sold_at:string;created_at:string;delivered_at:string|null};
@@ -32,6 +32,8 @@ const productCategorySymbol=(name:string)=>{
  if(n.includes('carvao'))return '🔥';
  return '📦';
 };
+const CATEGORY_ICON_OPTIONS=['🍺','🥤','💧','⚡','🧊','🔥','📦','🍹','🍷','🍾','🥃','🥛','🍫','🍿','🛒','🏷️'] as const;
+const categorySymbol=(category:Cat)=>category.icon?.trim()||productCategorySymbol(category.name);
 const productMatches=(product:Product,query:string)=>[product.name,product.barcode,product.fardo_barcode,product.sku]
  .some(value=>searchText(String(value||'')).includes(query));
 const productRank=(product:Product,query:string)=>{
@@ -451,7 +453,8 @@ function App(){
  const [showArchivedProducts,setShowArchivedProducts]=useState(false);
  const [selectedProductCategory,setSelectedProductCategory]=useState<number|'uncategorized'|null>(null);
  const [showCategoryForm,setShowCategoryForm]=useState(false);
- const [creatingCategory,setCreatingCategory]=useState(false);
+ const [savingCategory,setSavingCategory]=useState(false);
+ const [editingCategory,setEditingCategory]=useState<Cat|null>(null);
  const [changingProductId,setChangingProductId]=useState<string|null>(null);
  const [showExcludedOrders,setShowExcludedOrders]=useState(false);
  const [selectedOrderIds,setSelectedOrderIds]=useState<string[]>([]);
@@ -465,7 +468,7 @@ function App(){
  const [productForm,setProductForm]=useState({name:'',category_id:'',barcode:'',sku:'',unit:'UN',purchase_price:'0',sale_price:'0',track_stock:false,stock_qty:'0',min_stock:'0',active:true,fardo_enabled:false,units_per_fardo:'12',fardo_sale_price:'0',fardo_barcode:''});
  const [newCustomer,setNewCustomer]=useState(false),[editCustomer,setEditCustomer]=useState<Customer|null>(null);
  const [custForm,setCustForm]=useState({name:'',phone:'',street:'',neighborhood:'',house_number:'',complement:''});
- const [catName,setCatName]=useState('');
+ const [catName,setCatName]=useState(''),[catIcon,setCatIcon]=useState('📦');
  const searchRef=useRef<HTMLInputElement>(null);
  const counterSearchRef=useRef<HTMLInputElement>(null),counterQtyRef=useRef<HTMLInputElement>(null),counterFormatRef=useRef<HTMLDivElement>(null),counterCustomerRef=useRef<HTMLInputElement>(null),counterCustomerDetailsRef=useRef<HTMLDetailsElement>(null);
  const pausedCounterRef=useRef<CounterDraft|null>(null);
@@ -939,22 +942,48 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
  }
  async function saveCustomer(e:FormEvent){e.preventDefault();if(!custForm.name.trim()&&!custForm.phone.trim()){setNotice('Informe nome ou telefone.');return}setBusy(true);try{const record={name:custForm.name||null,phone:custForm.phone||null,street:custForm.street||null,neighborhood:custForm.neighborhood||null,house_number:custForm.house_number||null,complement:custForm.complement||null};const r=editCustomer?await sb.from('customers').update(record).eq('id',editCustomer.id):await sb.from('customers').insert(record);if(r.error)throw r.error;setNewCustomer(false);setEditCustomer(null);await refresh()}catch(err){showError(err)}finally{setBusy(false)}}
  function openCustomer(c?:Customer){setEditCustomer(c||null);setCustForm({name:c?.name||'',phone:c?.phone||'',street:c?.street||'',neighborhood:c?.neighborhood||'',house_number:c?.house_number||'',complement:c?.complement||''});setNewCustomer(true)}
- async function addCategory(){
-  const name=catName.trim();
-  if(!admin||creatingCategory||!name)return;
-  setCreatingCategory(true);
+ function openCategoryEditor(category?:Cat){
+  if(!admin)return;
+  setEditingCategory(category||null);
+  setCatName(category?.name||'');
+  setCatIcon(category?categorySymbol(category):'📦');
+  setShowCategoryForm(true);
+ }
+ function closeCategoryEditor(){
+  setShowCategoryForm(false);
+  setEditingCategory(null);
+  setCatName('');
+  setCatIcon('📦');
+ }
+ async function saveCategory(){
+  const name=catName.trim(),icon=catIcon.trim();
+  if(!admin||savingCategory)return;
+  if(name.length<2||name.length>80){setNotice('O nome deve ter entre 2 e 80 caracteres.');return}
+  if(!icon||Array.from(icon).length>24){setNotice('Escolha uma figurinha com até 24 caracteres.');return}
+  if(cats.some(category=>category.id!==editingCategory?.id&&searchText(category.name)===searchText(name))){
+   setNotice('Já existe uma categoria com esse nome.');return;
+  }
+  setSavingCategory(true);
   try{
-   const {data,error}=await sb.from('categories').insert({name}).select('id').single();
-   if(error)throw error;
-   setCatName('');
-   setShowCategoryForm(false);
-   setSelectedProductCategory(Number(data.id));
-   setQuery('');
-   setShowArchivedProducts(false);
-   await refresh();
-   setNotice('Categoria "'+name+'" criada. Agora você pode adicionar produtos nela.');
+   if(editingCategory){
+    const {error}=await sb.from('categories').update({name,icon})
+     .eq('id',editingCategory.id).select('id').single();
+    if(error)throw error;
+    closeCategoryEditor();
+    await refresh();
+    setNotice('Categoria "'+name+'" atualizada. Os produtos continuam vinculados a ela.');
+   }else{
+    const {data,error}=await sb.from('categories').insert({name,icon}).select('id').single();
+    if(error)throw error;
+    closeCategoryEditor();
+    setSelectedProductCategory(Number(data.id));
+    setQuery('');
+    setShowArchivedProducts(false);
+    await refresh();
+    setNotice('Categoria "'+name+'" criada. Agora você pode adicionar produtos nela.');
+   }
   }catch(err){showError(err)}
-  finally{setCreatingCategory(false)}
+  finally{setSavingCategory(false)}
  }
  async function manageStaff(e:FormEvent){e.preventDefault();if(!admin||!memberEmail.trim())return;setBusy(true);try{const{error}=await sb.rpc('manage_staff_by_email',{p_email:memberEmail.trim(),p_role:memberRole,p_active:memberActive});if(error)throw error;setMemberEmail('');setNotice('Permissão de usuário atualizada.');await refresh()}catch(err){showError(err)}finally{setBusy(false)}}
  async function saveSettings(e:FormEvent){
@@ -1039,7 +1068,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   {notice&&<p className="notice" role="status">{notice}</p>}<small>Acesso exclusivo a usuários autorizados. Não há cadastro público.</small>
  </form></main>;
  if(!staff?.active)return <main className="auth-shell"><section className="card login"><div className="login-logo">G</div><h2>Cadastro aguardando autorização</h2><p>Seu login existe, mas seu perfil ainda não foi habilitado como operador ou administrador do GELADÃO.</p><p>Peça ao administrador que vincule seu usuário no painel seguro do Supabase.</p><div className="actions"><button className="primary" onClick={()=>void loadStaff(user.id)}>Verificar autorização</button><button className="outline" onClick={()=>void logout()}>Sair</button></div></section></main>;
- return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>{setPage(id);setMobile(false);setNotice('');if(id==='produtos'){setSelectedProductCategory(null);setShowCategoryForm(false);setShowArchivedProducts(false);setQuery('')}if(id==='balcao')resumeCounterOrOpen()}}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
+ return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>{setPage(id);setMobile(false);setNotice('');if(id==='produtos'){setSelectedProductCategory(null);closeCategoryEditor();setShowArchivedProducts(false);setQuery('')}if(id==='balcao')resumeCounterOrOpen()}}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
  {mobile&&<button type="button" className="mobile-drawer-backdrop" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
  <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
@@ -1162,32 +1191,61 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
    <div className="toolbar product-categories-header">
     <div><h2>Categorias de produtos</h2><p>Selecione uma categoria para visualizar e cadastrar produtos.</p></div>
     {admin&&<button className="outline product-add-category" type="button" aria-expanded={showCategoryForm}
-     onClick={()=>setShowCategoryForm(v=>!v)}>+ Nova categoria</button>}
+     onClick={()=>openCategoryEditor()}>+ Nova categoria</button>}
    </div>
    {admin&&showCategoryForm&&<form className="product-category-create card"
-    onSubmit={e=>{e.preventDefault();void addCategory()}}>
-    <label htmlFor="new-product-category">Nome da categoria
-     <input id="new-product-category" autoFocus required maxLength={80}
-      placeholder="Ex.: Cervejas, Refrigerantes, Gelo" value={catName}
-      onChange={e=>setCatName(e.target.value)}/></label>
-    <div className="actions">
-     <button className="primary" type="submit" disabled={creatingCategory||!catName.trim()}>
-      {creatingCategory?'Criando...':'Criar categoria'}
+    onSubmit={e=>{e.preventDefault();void saveCategory()}}>
+    <div className="product-category-editor-heading">
+     <h3>{editingCategory?'Editar categoria':'Nova categoria'}</h3>
+     <p>Personalize o nome e a figurinha que aparecem no catálogo.</p>
+    </div>
+    <div className="product-category-editor-fields">
+     <label htmlFor="product-category-name">Nome da categoria
+      <input id="product-category-name" autoFocus required minLength={2} maxLength={80}
+       placeholder="Ex.: Cervejas, Refrigerantes, Gelo" value={catName} disabled={savingCategory}
+       onChange={e=>setCatName(e.target.value)}/>
+     </label>
+     <div className="product-category-icon-editor">
+      <span className="product-category-editor-label">Figurinha da categoria</span>
+      <div className="product-category-icon-preview">
+       <span className="product-category-icon" aria-hidden="true">{catIcon||'📦'}</span>
+       <span>Escolha abaixo ou cole seu próprio emoji.</span>
+      </div>
+      <div className="product-category-icon-options" role="group" aria-label="Figurinhas disponíveis">
+       {CATEGORY_ICON_OPTIONS.map(icon=><button key={icon} type="button"
+        aria-label={'Escolher figurinha '+icon} aria-pressed={catIcon===icon}
+        className={catIcon===icon?'selected':''} disabled={savingCategory}
+        onClick={()=>setCatIcon(icon)}>{icon}</button>)}
+      </div>
+      <label htmlFor="product-category-icon-custom">Outro emoji (opcional)
+       <input id="product-category-icon-custom" autoComplete="off" maxLength={24}
+        placeholder="Cole sua figurinha aqui" value={catIcon} disabled={savingCategory}
+        onChange={e=>setCatIcon(e.target.value)}/>
+      </label>
+     </div>
+    </div>
+    <div className="actions product-category-editor-actions">
+     <button className="primary" type="submit" disabled={savingCategory||catName.trim().length<2||!catIcon.trim()}>
+      {savingCategory?'Salvando...':editingCategory?'Salvar alterações':'Criar categoria'}
      </button>
-     <button className="outline" type="button" disabled={creatingCategory}
-      onClick={()=>{setShowCategoryForm(false);setCatName('')}}>Cancelar</button>
+     <button className="outline" type="button" disabled={savingCategory} onClick={closeCategoryEditor}>Cancelar</button>
     </div>
    </form>}
    <div className="product-category-grid">
-    {cats.map(category=><button key={category.id} type="button" className="product-category-card"
-     onClick={()=>{setSelectedProductCategory(category.id);setQuery('');setShowArchivedProducts(false)}}>
-     <span className="product-category-icon" aria-hidden="true">{productCategorySymbol(category.name)}</span>
-     <span className="product-category-info">
-      <strong>{category.name}</strong>
-      <small>{products.filter(product=>product.category_id===category.id&&product.active).length} produtos{!category.active?' · Categoria inativa':''}</small>
-     </span>
-     <span className="product-category-chevron" aria-hidden="true">›</span>
-    </button>)}
+    {cats.map(category=><div key={category.id} className={'product-category-tile'+(admin?' has-edit':'')}>
+     <button type="button" className="product-category-card"
+      onClick={()=>{setSelectedProductCategory(category.id);setQuery('');setShowArchivedProducts(false)}}>
+      <span className="product-category-icon" aria-hidden="true">{categorySymbol(category)}</span>
+      <span className="product-category-info">
+       <strong>{category.name}</strong>
+       <small>{products.filter(product=>product.category_id===category.id&&product.active).length} produtos{!category.active?' · Categoria inativa':''}</small>
+      </span>
+      <span className="product-category-chevron" aria-hidden="true">›</span>
+     </button>
+     {admin&&<button type="button" className="product-category-edit-button"
+      aria-label={'Editar nome e figurinha da categoria '+category.name}
+      onClick={()=>openCategoryEditor(category)}>✎ Editar nome e figurinha</button>}
+    </div>)}
     <button type="button" className="product-category-card" onClick={()=>{
      setSelectedProductCategory('uncategorized');setQuery('');setShowArchivedProducts(false);
     }}>
@@ -1205,16 +1263,22 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
    <div className="toolbar product-category-detail-header">
     <div className="product-category-heading">
      <span className="product-category-heading-icon" aria-hidden="true">
-      {selectedCategory?productCategorySymbol(selectedCategory.name):'📦'}
+      {selectedCategory?categorySymbol(selectedCategory):'📦'}
      </span>
      <div><h2>{selectedCategory?.name||'Sem categoria'}</h2>
       <p>{categoryProducts.length} produtos na lista</p>
      </div>
     </div>
-    {admin&&(!selectedCategory||selectedCategory.active)&&<button className="primary" type="button"
-     onClick={()=>openProduct(undefined,selectedProductCategory)}>
-     + Adicionar produto
-    </button>}
+    {admin&&<div className="product-category-detail-actions">
+     {selectedCategory&&<button className="outline" type="button"
+      onClick={()=>{setSelectedProductCategory(null);openCategoryEditor(selectedCategory)}}>
+      ✎ Editar categoria
+     </button>}
+     {(!selectedCategory||selectedCategory.active)&&<button className="primary" type="button"
+      onClick={()=>openProduct(undefined,selectedProductCategory)}>
+      + Adicionar produto
+     </button>}
+    </div>}
    </div>
    <div className="product-search-tools">
     <input className="fullsearch" type="search" placeholder="Buscar produto nesta categoria, código de barras ou SKU"

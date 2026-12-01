@@ -3599,3 +3599,127 @@ thead th{background:#fbfcfe}
  .product-category-card{transition:none}
  .product-category-card:hover:not(:disabled){transform:none}
 }
+
+/* GELADÃO · editar nome e figurinha das categorias (desktop e celular). */
+.product-category-tile{
+ min-width:0;display:flex;flex-direction:column;
+ border:1px solid #dee8f5;border-radius:16px;background:#fff;
+ box-shadow:0 4px 13px rgba(19,45,82,.045);
+ overflow:hidden;
+}
+.product-category-tile>.product-category-card{
+ flex:1;width:100%;border:0;border-radius:16px;
+ box-shadow:none;min-height:112px;
+}
+.product-category-tile.has-edit>.product-category-card{
+ border-radius:16px 16px 0 0;
+}
+.product-category-tile>.product-category-card:hover:not(:disabled){
+ transform:none;box-shadow:none;border-color:transparent;
+}
+.product-category-tile:hover{border-color:#95baed;box-shadow:0 9px 22px rgba(17,58,126,.08)}
+.product-category-tile:focus-within{border-color:#82ace9}
+.product-category-edit-button{
+ display:flex;align-items:center;justify-content:center;
+ align-self:stretch;gap:7px;margin:0;padding:11px 13px;
+ min-height:42px;border:0;border-top:1px solid #edf2f8;border-radius:0 0 15px 15px;
+ background:#f7faff;color:#215799;font-size:12px;font-weight:760;
+ line-height:1.3;text-align:center;
+}
+.product-category-edit-button:hover{background:#eaf3ff}
+.product-category-edit-button:focus-visible{
+ position:relative;z-index:1;outline:3px solid #427fe0;outline-offset:-3px
+}
+.product-category-detail-actions{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end}
+.product-category-detail-actions button{min-height:47px}
+.product-category-create{
+ display:grid;grid-template-columns:minmax(0,1fr);
+ align-items:stretch;justify-content:stretch;gap:17px;
+ width:100%;max-width:900px;padding:21px 23px;
+}
+.product-category-editor-heading h3{font-size:19px;color:#183859;margin:0 0 5px}
+.product-category-editor-heading p{color:#7286a1;font-size:12px;margin:0;line-height:1.45}
+.product-category-editor-fields{
+ display:grid;grid-template-columns:minmax(180px,.82fr) minmax(0,1.18fr);
+ gap:20px;align-items:start;min-width:0;
+}
+.product-category-editor-fields>label{max-width:none;min-width:0}
+.product-category-editor-fields input{width:100%;min-width:0;min-height:47px}
+.product-category-icon-editor{
+ display:flex;flex-direction:column;gap:10px;min-width:0;
+}
+.product-category-editor-label{
+ display:block;color:#344967;font-size:13px;font-weight:650;
+}
+.product-category-icon-preview{
+ display:flex;align-items:center;gap:12px;min-height:64px;
+ padding:10px;border:1px solid #e0e9f5;border-radius:13px;
+ background:#f7faff
+}
+.product-category-icon-preview .product-category-icon{
+ width:48px;height:48px;font-size:27px;flex:none
+}
+.product-category-icon-preview>span:last-child{
+ color:#67809d;font-size:12px;line-height:1.5
+}
+.product-category-icon-options{
+ display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
+ gap:7px;min-width:0
+}
+.product-category-create .product-category-icon-options button{
+ display:grid;place-items:center;min-width:0;min-height:42px;
+ padding:5px 2px;border:1px solid #d9e5f5;border-radius:10px;
+ background:#fff;color:#17395f;font-size:23px;
+}
+.product-category-create .product-category-icon-options button.selected,
+.product-category-create .product-category-icon-options button[aria-pressed="true"]{
+ border-color:#2764d3;background:#e7f0ff;box-shadow:0 0 0 2px #c9ddff;
+}
+.product-category-icon-options button:focus-visible{
+ outline:3px solid #427fe0;outline-offset:1px
+}
+.product-category-icon-editor>label{max-width:none;color:#597089;font-size:12px}
+.product-category-icon-editor>label input{font-size:18px}
+.product-category-create .product-category-editor-actions{
+ display:flex;align-items:center;flex-wrap:wrap;
+ justify-content:flex-end;gap:9px;
+ padding-top:12px;border-top:1px solid #edf2f8;
+}
+.product-category-create .product-category-editor-actions button{
+ min-height:45px;min-width:142px;
+}
+@media(max-width:720px){
+ .product-category-tile{border-radius:15px}
+ .product-category-tile>.product-category-card{min-height:145px}
+ .product-category-edit-button{
+  min-height:43px;padding:8px 5px;font-size:11px;
+ }
+ .product-category-detail-actions{
+  width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .product-category-detail-actions button{
+  min-width:0;padding:9px 8px;font-size:12px
+ }
+ .product-category-detail-actions button:only-child{grid-column:1/-1}
+ .product-category-create{
+  padding:15px;max-width:none;gap:14px
+ }
+ .product-category-editor-fields{
+  grid-template-columns:minmax(0,1fr);gap:13px
+ }
+ .product-category-icon-options{
+  grid-template-columns:repeat(6,minmax(0,1fr));
+ }
+ .product-category-create .product-category-editor-actions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px
+ }
+ .product-category-create .product-category-editor-actions button{
+  min-width:0;padding:8px 5px;font-size:12px
+ }
+}
+@media(max-width:380px){
+ .product-category-create .product-category-icon-options button{
+  font-size:21px;min-height:39px
+ }
+ .product-category-edit-button{font-size:10px}
+}
