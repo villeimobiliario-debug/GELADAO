@@ -817,16 +817,8 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   if(!admin||excludingOrders||!chosen.length)return;
   if(chosen.length>100){setNotice('Selecione no máximo 100 vendas por operação.');return}
   if(chosen.some(o=>o.status!=='active')){setNotice('Selecione somente vendas ativas.');return}
-  const amount=chosen.reduce((sum,o)=>sum+Number(o.total),0);
-  const instruction='EXCLUIR '+chosen.length;
-  const confirmation=window.prompt(
-   'ATENÇÃO: você está prestes a excluir '+chosen.length+' venda(s), totalizando '+cash(amount)+
-   '. Elas sumirão do histórico normal e dos indicadores. O estoque controlado será devolvido. '+
-   'Pagamentos Pix, cartão ou dinheiro NÃO serão estornados no banco ou na maquininha. '+
-   'Fiados que já receberam pagamentos não podem ser excluídos. '+
-   'Esta operação mantém uma trilha de auditoria.\n\nDigite '+instruction+' para confirmar:'
-  );
-  if(confirmation!==instruction)return;
+  // A selecao de vendas e o clique em Excluir constituem a acao do operador.
+  // Nao exigir janela extra nem texto de confirmacao.
   setExcludingOrders(true);
   try{
    const {data,error}=await sb.rpc('exclude_test_orders',{
