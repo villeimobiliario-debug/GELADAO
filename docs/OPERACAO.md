@@ -74,6 +74,8 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - A exclusão é **lógica e auditada**: o registro recebe status `cancelled`, sai do histórico normal, dos indicadores e dos relatórios CSV, mas permanece disponível em **Ver canceladas** e nos eventos de auditoria.
 - Estoque controlado vendido é devolvido pela rotina existente `cancel_order`.
 - Vendas fiadas ainda não recebidas são desvinculadas do saldo devedor; vendas fiadas **com recebimentos já distribuídos são bloqueadas**, exigindo conciliação manual.
-- Exclusão em lote é transacional: se uma venda falhar ou sofrer alteração de versão, nenhuma é alterada no lote.
+- Exclusão em lote **continua mesmo que uma venda fiada tenha recebimento vinculado**: essa venda fica protegida e as demais são excluídas, com número das vendas protegidas exibido na tela.
+- Erros de versão ou validação em outras vendas ainda interrompem a operação de forma transacional.
+- A função `exclude_test_orders_safe` retorna quantidade excluída e lista protegida; a função antiga `exclude_test_orders` preserva compatibilidade com o frontend previamente publicado.
 - A exclusão não devolve dinheiro ao cliente, não estorna Pix nem cartão e não altera liquidação externa.
 - Não apagar pedidos diretamente via SQL; usar exclusivamente a função transacional.
