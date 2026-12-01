@@ -1118,7 +1118,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
    <input type="checkbox" checked={showArchivedProducts} onChange={e=>setShowArchivedProducts(e.target.checked)}/> Mostrar excluídos
   </label>}
  </div>
- <section className="card"><div className="tablewrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Ações</th></tr></thead>
+ <section className="card mobile-card-table mobile-products-table"><div className="tablewrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Ações</th></tr></thead>
  <tbody>{products.filter(p=>(showArchivedProducts||p.active)&&(p.name+' '+p.barcode+' '+p.sku).toLowerCase().includes(query.toLowerCase())).map(p=><tr key={p.id} className={!p.active?'product-archived-row':''}>
  <td><b>{p.name}</b><small>{p.unit} · {p.active?'Ativo':'Excluído'}</small></td>
  <td>{cats.find(x=>x.id===p.category_id)?.name||'Outros'}</td><td>{cash(Number(p.purchase_price))}</td>
@@ -1131,7 +1131,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   </button>
  </div>}</td></tr>)}</tbody></table></div></section>
  {admin&&<section className="card categories"><h3>Categorias</h3><div className="actions">{cats.map(c=><span className="chip" key={c.id}>{c.name}</span>)}</div><div className="actions"><input placeholder="Nova categoria" value={catName} onChange={e=>setCatName(e.target.value)}/><button className="outline" onClick={()=>void addCategory()}>Adicionar</button></div></section>}</>}
- {page==='clientes'&&<><div className="toolbar"><h2>Clientes</h2><button className="primary" onClick={()=>openCustomer()}>+ Novo cliente</button></div><input className="fullsearch" placeholder="Buscar por nome ou telefone" value={customerQuery} onChange={e=>setCustomerQuery(e.target.value)}/><section className="card"><div className="tablewrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th></th></tr></thead><tbody>{customers.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(customerQuery.toLowerCase())).map(c=><tr key={c.id}><td>{c.name||'—'}</td><td>{c.phone||'—'}</td><td>{[c.street,c.house_number,c.neighborhood].filter(Boolean).join(', ')||'—'}</td><td>{orders.filter(o=>o.customer_id===c.id&&o.status==='active').length}</td><td><button className="outline" onClick={()=>openCustomer(c)}>Editar</button></td></tr>)}</tbody></table></div></section></>}
+ {page==='clientes'&&<><div className="toolbar"><h2>Clientes</h2><button className="primary" onClick={()=>openCustomer()}>+ Novo cliente</button></div><input className="fullsearch" placeholder="Buscar por nome ou telefone" value={customerQuery} onChange={e=>setCustomerQuery(e.target.value)}/><section className="card mobile-card-table mobile-customers-table"><div className="tablewrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th></th></tr></thead><tbody>{customers.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(customerQuery.toLowerCase())).map(c=><tr key={c.id}><td>{c.name||'—'}</td><td>{c.phone||'—'}</td><td>{[c.street,c.house_number,c.neighborhood].filter(Boolean).join(', ')||'—'}</td><td>{orders.filter(o=>o.customer_id===c.id&&o.status==='active').length}</td><td><button className="outline" onClick={()=>openCustomer(c)}>Editar</button></td></tr>)}</tbody></table></div></section></>}
  {page==='relatorios'&&<><div className="toolbar"><h2>Histórico de vendas</h2>
   <div className="actions"><input placeholder="Número, nome ou telefone" value={orderQuery} onChange={e=>setOrderQuery(e.target.value)}/>
    {admin&&<label className="history-excluded-toggle"><input type="checkbox" checked={showExcludedOrders}
@@ -1241,7 +1241,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
     </div>
     <div className="counter-main">
      <section className="counter-terminal">
-      
+      <button className="counter-mobile-delivery" type="button" onClick={switchCounterToDelivery}>▥ Abrir PDV Delivery <span>F9</span></button>
       <label className="counter-search-label" htmlFor="counter-search">Buscar produto</label>
       <div className="counter-search-wrap">
        
@@ -1364,7 +1364,10 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   </section>
  </div>}
 
- {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay"><div className="dialog card sale-workspace" role="dialog" aria-modal="true" aria-label={editing?"Editar venda":"Nova venda"}><div className="dialoghead"><div><h2>{editing?'Editar venda #'+editing.order_number:'Nova venda '+(saleChannel==='delivery'?'Delivery':'Balcão')}</h2><p>F1 volta ao Balcão · F2 abre nova venda · Esc fecha · Enter avança · F4 produtos · F6 endereço · F8 pagamento · Ctrl+Enter salva</p></div><button type="button" className="outline" onClick={closeSale} title="Fechar venda (Esc)">Fechar · Esc ×</button></div><form onKeyDown={advanceField} onSubmit={e=>{e.preventDefault();void saveSale()}}>
+ {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay"><div className="dialog card sale-workspace" role="dialog" aria-modal="true" aria-label={editing?"Editar venda":"Nova venda"}><div className="dialoghead"><div><h2>{editing?'Editar venda #'+editing.order_number:'Nova venda '+(saleChannel==='delivery'?'Delivery':'Balcão')}</h2><p>F1 volta ao Balcão · F2 abre nova venda · Esc fecha · Enter avança · F4 produtos · F6 endereço · F8 pagamento · Ctrl+Enter salva</p></div><button type="button" className="outline" onClick={closeSale} title="Fechar venda (Esc)">Fechar · Esc ×</button></div><div className="mobile-delivery-quick-total">
+ <span>Total da venda <strong>{cash(total)}</strong></span>
+ <button type="button" onClick={()=>document.getElementById('delivery-order-summary')?.scrollIntoView({behavior:'smooth',block:'start'})}>Ver resumo e finalizar</button>
+ </div><form onKeyDown={advanceField} onSubmit={e=>{e.preventDefault();void saveSale()}}>
  <div className="salegrid"><div className="formleft"><h3>Cliente <small>(opcional)</small></h3>
  <input autoFocus value={customerSearch}
  onKeyDown={e=>{
@@ -1405,7 +1408,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   <div className="payment-fields">{saleChannel==='delivery'&&<label>Taxa de entrega (R$)<input data-nav value={form.delivery_fee} onChange={e=>updateForm('delivery_fee',e.target.value)}/></label>}<label>Desconto (R$)<input data-nav value={form.discount} onChange={e=>updateForm('discount',e.target.value)}/></label><label>Forma de pagamento<select data-nav id="payment-method" value={form.payment_method} onChange={e=>updateForm('payment_method',e.target.value)}>{Object.keys(paymentLabels).map(k=><option key={k} value={k}>{paymentLabels[k]}</option>)}</select></label>{saleChannel==='delivery'&&<><label className="checkbox collect-delivery-option"><input type="checkbox" checked={form.collect_on_delivery} onChange={e=>setForm(prev=>({...prev,collect_on_delivery:e.target.checked,paid:e.target.checked?false:prev.paid,delivery_collection_amount:e.target.checked?prev.delivery_collection_amount:''}))}/><span><b>Receber valor na entrega</b><small>Cobrar do cliente na entrega. Não marca o pedido como pago.</small></span></label>{form.collect_on_delivery&&<div className="delivery-collection-field"><label htmlFor="delivery-collection-amount">Valor para receber (R$) <small>Opcional, quando diferente do total</small><input id="delivery-collection-amount" type="number" min="0.01" max="999999.99" step="0.01" inputMode="decimal" placeholder={total.toFixed(2)} value={form.delivery_collection_amount} onChange={e=>updateForm('delivery_collection_amount',e.target.value)}/></label><small>{form.delivery_collection_amount.trim()?'Valor informado: '+cash(number(form.delivery_collection_amount))+' · Total da venda: '+cash(total):'Em branco: receber o total de '+cash(total)}. Não altera o faturamento nem registra pagamento parcial.</small>{form.delivery_collection_amount.trim()&&Number.isFinite(number(form.delivery_collection_amount))&&number(form.delivery_collection_amount)>total&&<small>Troco previsto (se for em dinheiro): {cash(number(form.delivery_collection_amount)-total)}</small>}{form.delivery_collection_amount.trim()&&Number.isFinite(number(form.delivery_collection_amount))&&number(form.delivery_collection_amount)<total&&<small className="delivery-collection-warning">Valor menor que o total: confira a diferença de {cash(total-number(form.delivery_collection_amount))} antes de confirmar o pagamento integral.</small>}</div>}</>}<label className="checkbox"><input type="checkbox" checked={form.paid} onChange={e=>setForm(prev=>({...prev,paid:e.target.checked,collect_on_delivery:e.target.checked?false:prev.collect_on_delivery,delivery_collection_amount:e.target.checked?'':prev.delivery_collection_amount}))}/>Pagamento recebido</label><label>Observações<textarea value={form.note} onChange={e=>updateForm('note',e.target.value)}/></label></div>
  </section>
  </div>
- <div className="summary order-summary" aria-label="Resumo do pedido">
+ <div id="delivery-order-summary" className="summary order-summary" aria-label="Resumo do pedido">
   <div className="order-summary-heading">
    <div><h3>Resumo do pedido</h3><small>Confira produtos e valores antes de finalizar.</small></div>
    <span className="order-summary-count">{cart.reduce((sum,line)=>sum+line.quantity,0)} un.</span>
