@@ -414,12 +414,12 @@ begin
   product_id,qty_change,reason,actor,note,qty_before,qty_after,request_id,
   entry_unit_cost,entry_total_cost,avg_cost_before,avg_cost_after,
   fardo_entry_qty,units_per_fardo_snapshot,
-  closed_fardos_before,closed_fardos_after,loose_units_before,loose_units_after
+  closed_fardos_before,closed_fardos_after,loose_units_before,loose_units_after,fardos_opened
  )values(
   p_product_id,v_units,'entrada',v_actor,nullif(trim(coalesce(p_note,'')),''),v.stock_qty,v_after,p_request_id,
   p_cost_per_fardo,v_total,v.purchase_price,v_cost,
   p_fardos,v.units_per_fardo,
-  v.closed_fardos,v_new_closed,v.loose_units,v_new_loose
+  v.closed_fardos,v_new_closed,v.loose_units,v_new_loose,v_opened
  );
  return jsonb_build_object('stock_qty',v_after,'closed_fardos',v_new_closed,
    'loose_units',v_new_loose,'average_cost',v_cost,'entry_total',v_total);
