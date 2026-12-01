@@ -1191,32 +1191,61 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
    <div className="toolbar product-categories-header">
     <div><h2>Categorias de produtos</h2><p>Selecione uma categoria para visualizar e cadastrar produtos.</p></div>
     {admin&&<button className="outline product-add-category" type="button" aria-expanded={showCategoryForm}
-     onClick={()=>setShowCategoryForm(v=>!v)}>+ Nova categoria</button>}
+     onClick={()=>openCategoryEditor()}>+ Nova categoria</button>}
    </div>
    {admin&&showCategoryForm&&<form className="product-category-create card"
-    onSubmit={e=>{e.preventDefault();void addCategory()}}>
-    <label htmlFor="new-product-category">Nome da categoria
-     <input id="new-product-category" autoFocus required maxLength={80}
-      placeholder="Ex.: Cervejas, Refrigerantes, Gelo" value={catName}
-      onChange={e=>setCatName(e.target.value)}/></label>
-    <div className="actions">
-     <button className="primary" type="submit" disabled={creatingCategory||!catName.trim()}>
-      {creatingCategory?'Criando...':'Criar categoria'}
+    onSubmit={e=>{e.preventDefault();void saveCategory()}}>
+    <div className="product-category-editor-heading">
+     <h3>{editingCategory?'Editar categoria':'Nova categoria'}</h3>
+     <p>Personalize o nome e a figurinha que aparecem no catálogo.</p>
+    </div>
+    <div className="product-category-editor-fields">
+     <label htmlFor="product-category-name">Nome da categoria
+      <input id="product-category-name" autoFocus required minLength={2} maxLength={80}
+       placeholder="Ex.: Cervejas, Refrigerantes, Gelo" value={catName} disabled={savingCategory}
+       onChange={e=>setCatName(e.target.value)}/>
+     </label>
+     <div className="product-category-icon-editor">
+      <span className="product-category-editor-label">Figurinha da categoria</span>
+      <div className="product-category-icon-preview">
+       <span className="product-category-icon" aria-hidden="true">{catIcon||'📦'}</span>
+       <span>Escolha abaixo ou cole seu próprio emoji.</span>
+      </div>
+      <div className="product-category-icon-options" role="group" aria-label="Figurinhas disponíveis">
+       {CATEGORY_ICON_OPTIONS.map(icon=><button key={icon} type="button"
+        aria-label={'Escolher figurinha '+icon} aria-pressed={catIcon===icon}
+        className={catIcon===icon?'selected':''} disabled={savingCategory}
+        onClick={()=>setCatIcon(icon)}>{icon}</button>)}
+      </div>
+      <label htmlFor="product-category-icon-custom">Outro emoji (opcional)
+       <input id="product-category-icon-custom" autoComplete="off" maxLength={24}
+        placeholder="Cole sua figurinha aqui" value={catIcon} disabled={savingCategory}
+        onChange={e=>setCatIcon(e.target.value)}/>
+      </label>
+     </div>
+    </div>
+    <div className="actions product-category-editor-actions">
+     <button className="primary" type="submit" disabled={savingCategory||catName.trim().length<2||!catIcon.trim()}>
+      {savingCategory?'Salvando...':editingCategory?'Salvar alterações':'Criar categoria'}
      </button>
-     <button className="outline" type="button" disabled={creatingCategory}
-      onClick={()=>{setShowCategoryForm(false);setCatName('')}}>Cancelar</button>
+     <button className="outline" type="button" disabled={savingCategory} onClick={closeCategoryEditor}>Cancelar</button>
     </div>
    </form>}
    <div className="product-category-grid">
-    {cats.map(category=><button key={category.id} type="button" className="product-category-card"
-     onClick={()=>{setSelectedProductCategory(category.id);setQuery('');setShowArchivedProducts(false)}}>
-     <span className="product-category-icon" aria-hidden="true">{productCategorySymbol(category.name)}</span>
-     <span className="product-category-info">
-      <strong>{category.name}</strong>
-      <small>{products.filter(product=>product.category_id===category.id&&product.active).length} produtos{!category.active?' · Categoria inativa':''}</small>
-     </span>
-     <span className="product-category-chevron" aria-hidden="true">›</span>
-    </button>)}
+    {cats.map(category=><div key={category.id} className={'product-category-tile'+(admin?' has-edit':'')}>
+     <button type="button" className="product-category-card"
+      onClick={()=>{setSelectedProductCategory(category.id);setQuery('');setShowArchivedProducts(false)}}>
+      <span className="product-category-icon" aria-hidden="true">{categorySymbol(category)}</span>
+      <span className="product-category-info">
+       <strong>{category.name}</strong>
+       <small>{products.filter(product=>product.category_id===category.id&&product.active).length} produtos{!category.active?' · Categoria inativa':''}</small>
+      </span>
+      <span className="product-category-chevron" aria-hidden="true">›</span>
+     </button>
+     {admin&&<button type="button" className="product-category-edit-button"
+      aria-label={'Editar nome e figurinha da categoria '+category.name}
+      onClick={()=>openCategoryEditor(category)}>✎ Editar nome e figurinha</button>}
+    </div>)}
     <button type="button" className="product-category-card" onClick={()=>{
      setSelectedProductCategory('uncategorized');setQuery('');setShowArchivedProducts(false);
     }}>
@@ -1234,16 +1263,22 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
    <div className="toolbar product-category-detail-header">
     <div className="product-category-heading">
      <span className="product-category-heading-icon" aria-hidden="true">
-      {selectedCategory?productCategorySymbol(selectedCategory.name):'📦'}
+      {selectedCategory?categorySymbol(selectedCategory):'📦'}
      </span>
      <div><h2>{selectedCategory?.name||'Sem categoria'}</h2>
       <p>{categoryProducts.length} produtos na lista</p>
      </div>
     </div>
-    {admin&&(!selectedCategory||selectedCategory.active)&&<button className="primary" type="button"
-     onClick={()=>openProduct(undefined,selectedProductCategory)}>
-     + Adicionar produto
-    </button>}
+    {admin&&<div className="product-category-detail-actions">
+     {selectedCategory&&<button className="outline" type="button"
+      onClick={()=>{setSelectedProductCategory(null);openCategoryEditor(selectedCategory)}}>
+      ✎ Editar categoria
+     </button>}
+     {(!selectedCategory||selectedCategory.active)&&<button className="primary" type="button"
+      onClick={()=>openProduct(undefined,selectedProductCategory)}>
+      + Adicionar produto
+     </button>}
+    </div>}
    </div>
    <div className="product-search-tools">
     <input className="fullsearch" type="search" placeholder="Buscar produto nesta categoria, código de barras ou SKU"
