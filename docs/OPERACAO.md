@@ -69,7 +69,7 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 
 ## Exclusão de vendas finalizadas e testes (administrador)
 - Em **Relatórios → Histórico de vendas**, use **Excluir** na linha ou selecione várias e clique **Excluir selecionadas** (até 100 por vez).
-- Confirme digitando `EXCLUIR N` (N é a quantidade de vendas selecionadas).
+- Não há confirmação por digitação ou janela adicional: clique em **Excluir** ou **Excluir selecionadas (N)** para executar a ação.
 - A operação chama `public.exclude_test_orders(jsonb)`, exclusiva do administrador.
 - A exclusão é **lógica e auditada**: o registro recebe status `cancelled`, sai do histórico normal, dos indicadores e dos relatórios CSV, mas permanece disponível em **Ver canceladas** e nos eventos de auditoria.
 - Estoque controlado vendido é devolvido pela rotina existente `cancel_order`.
