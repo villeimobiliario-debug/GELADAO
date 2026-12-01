@@ -1017,8 +1017,10 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
  onTouchEnd={e=>{
   const start=deliverySwipeStartX.current;deliverySwipeStartX.current=null;
   if(start===null)return;
-  const delta=e.changedTouches[0]?.clientX-start;
-  if(delta===undefined||Math.abs(delta)<65)return;
+  const touchX=e.changedTouches[0]?.clientX;
+  if(touchX===undefined)return;
+  const delta=touchX-start;
+  if(Math.abs(delta)<65)return;
   const stages=['pedidos','aguardando_pagamento','entregues'] as const;
   const i=stages.indexOf(deliveryMobileStage);
   setDeliveryMobileStage(stages[Math.max(0,Math.min(stages.length-1,i+(delta<0?1:-1)))]);
