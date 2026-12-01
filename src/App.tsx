@@ -426,6 +426,8 @@ function App(){
  const [authMode,setAuthMode]=useState<'login'|'forgot'|'recovery'>(()=>invalidRecoveryLink?'forgot':new URLSearchParams(window.location.search).get('recover')==='1'?'recovery':'login');
  const [newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
  const [page,setPage]=useState<Page>('dashboard'),[menu,setMenu]=useState(false),[mobile,setMobile]=useState(false),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false);
+ const [deliveryMobileStage,setDeliveryMobileStage]=useState<'pedidos'|'aguardando_pagamento'|'entregues'>('pedidos');
+ const deliverySwipeStartX=useRef<number|null>(null);
  const [staffMembers,setStaffMembers]=useState<Staff[]>([]),[memberEmail,setMemberEmail]=useState(''),[memberRole,setMemberRole]=useState('operador'),[memberActive,setMemberActive]=useState(true);
  const [cats,setCats]=useState<Cat[]>([]),[products,setProducts]=useState<Product[]>([]),[customers,setCustomers]=useState<Customer[]>([]),[orders,setOrders]=useState<Order[]>([]);
  const [creditBalances,setCreditBalances]=useState<CreditBalance[]>([]),[creditReceipts,setCreditReceipts]=useState<CreditReceipt[]>([]),[creditAllocations,setCreditAllocations]=useState<CreditAllocation[]>([]);
@@ -993,8 +995,9 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   {notice&&<p className="notice" role="status">{notice}</p>}<small>Acesso exclusivo a usuários autorizados. Não há cadastro público.</small>
  </form></main>;
  if(!staff?.active)return <main className="auth-shell"><section className="card login"><div className="login-logo">G</div><h2>Cadastro aguardando autorização</h2><p>Seu login existe, mas seu perfil ainda não foi habilitado como operador ou administrador do GELADÃO.</p><p>Peça ao administrador que vincule seu usuário no painel seguro do Supabase.</p><div className="actions"><button className="primary" onClick={()=>void loadStaff(user.id)}>Verificar autorização</button><button className="outline" onClick={()=>void logout()}>Sair</button></div></section></main>;
- return <div className="app"><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{menu&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>{setPage(id);setMobile(false);setNotice('');if(id==='balcao')resumeCounterOrOpen()}}><span>{icon}</span>{menu&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{menu&&<label>Sair</label>}</button></div></aside>
- <main className="main"><header><div className="headtitle"><button className="mobiletoggle" onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
+ return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>{setPage(id);setMobile(false);setNotice('');if(id==='balcao')resumeCounterOrOpen()}}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
+ {mobile&&<button type="button" className="mobile-drawer-backdrop" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
+ <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
  {page==='dashboard'&&<><div className="toolbar"><h2>Visão geral</h2><div className="filters"><select value={period} onChange={e=>setPeriod(e.target.value)}><option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7dias">Últimos 7 dias</option><option value="mes">Este mês</option><option value="custom">Personalizado</option></select>{period==='custom'&&<><input type="date" value={start} onChange={e=>setStart(e.target.value)}/><input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></>}</div></div>
  <div className="metrics">{[['Vendas gerais',cash(sum)],['Lucro bruto dos produtos',cash(gross)],['Total de pedidos',String(filtered.length)],['Tíquete médio',cash(filtered.length?sum/filtered.length:0)]].map(([title,value])=><article className="card metric" key={title}><span>{title}</span><strong>{value}</strong></article>)}</div>
@@ -1003,7 +1006,25 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
    filtered.filter(o=>o.payment_status==='pending'&&!creditOrderIds.has(o.id)).reduce((sum,o)=>sum+Number(o.total),0)
    +creditBalances.filter(c=>filtered.some(o=>o.id===c.order_id)).reduce((sum,c)=>sum+Number(c.balance),0)
   )}</p><p>Fiados em aberto (geral): <b>{cash(creditTotalDue)}</b></p><small>Lucro dos produtos = itens vendidos − custo − descontos. Taxa de entrega não entra nesse lucro.</small></section></div><section className="card chart"><h3>Faturamento nos últimos 6 meses</h3><div className="monthbars">{monthly.map(m=><div key={m.key} className="monthitem" title={cash(m.value)}><small>{cash(m.value)}</small><div className="monthtrack"><span style={{height:String(Math.max(m.value>0?8:2,Math.round(140*m.value/monthlyMax)))+'px'}}/></div><b>{m.label}</b></div>)}</div></section></>}
- {page==='delivery'&&<><div className="toolbar"><div><h2>Fluxo de pedidos</h2><p>Avance cada pedido com um clique</p></div><button className="primary" onClick={()=>openSale('delivery')}>+ Nova venda · F2</button></div><div className="kanban">{(['pedidos','aguardando_pagamento','entregues'] as const).map(s=><section className="lane" data-stage={s} key={s}><h3>{s==='pedidos'?'Pedidos':s==='entregues'?'Entregues':'Aguardando pagamento'} <span>{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===s).length}</span></h3>{!activeOrders.some(o=>o.channel==='delivery'&&o.stage===s)&&<div className="lane-empty"><span className="lane-empty-icon" aria-hidden="true">{s==='pedidos'?'▤':s==='entregues'?'✓':'◷'}</span><strong>{s==='pedidos'?'Tudo organizado por aqui':s==='entregues'?'Nenhuma entrega concluída':'Nenhum pagamento pendente'}</strong><p>{s==='pedidos'?'Os novos pedidos aparecerão nesta coluna.':s==='entregues'?'Os pedidos entregues e pagos aparecerão aqui.':'Pedidos entregues que ainda precisam ser recebidos aparecerão aqui.'}</p>{s==='pedidos'&&<button type="button" className="outline" onClick={()=>openSale('delivery')}>+ Criar pedido</button>}</div>}{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===s).map(o=><article className="card order" key={o.id}><div className="orderhead"><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><h3>{o.customer_name||'Cliente não identificado'}</h3><strong>{cash(Number(o.total))}</strong><span className={'payment-pill '+(o.payment_status==='paid'?'is-paid':'is-pending')}>{o.payment_status==='paid'?'✓ Pago':o.collect_on_delivery?'◷ Receber na entrega':'◷ A receber'} · {paymentLabels[o.payment_method]}</span>{o.collect_on_delivery&&o.payment_status==='pending'&&<small className="delivery-card-collection">Valor previsto na entrega: {cash(o.delivery_collection_amount==null?Number(o.total):Number(o.delivery_collection_amount))}</small>}<div className="actions"><button onClick={()=>print(o)}>⎙ Imprimir</button><button onClick={()=>void editSale(o)}>✎ Editar</button>{s!=='entregues'&&<button className="actionnext" onClick={()=>void advance(o)}>{s==='pedidos'?'Marcar entregue':'Confirmar pagamento'} →</button>}{s!=='pedidos'&&<button type="button" className="actionback" title="Devolver este pedido à coluna Pedidos sem alterar o pagamento" onClick={()=>void returnToOrders(o)}>↶ Voltar para Pedidos</button>}</div></article>)}</section>)}</div></>}
+ {page==='delivery'&&<><div className="toolbar"><div><h2>Fluxo de pedidos</h2><p>Avance cada pedido com um clique</p></div><button className="primary" onClick={()=>openSale('delivery')}>+ Nova venda · F2</button></div><div className="mobile-delivery-tabs" role="tablist" aria-label="Etapas dos pedidos">
+ {([['pedidos','Pedidos'],['aguardando_pagamento','A receber'],['entregues','Entregues']] as const).map(([stage,label])=>
+  <button type="button" role="tab" aria-selected={deliveryMobileStage===stage} key={stage}
+   className={deliveryMobileStage===stage?'selected':''} onClick={()=>setDeliveryMobileStage(stage)}>
+   <span>{label}</span><b>{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===stage).length}</b>
+  </button>)}
+</div><div className="kanban mobile-delivery-kanban"
+ onTouchStart={e=>{deliverySwipeStartX.current=e.touches[0]?.clientX??null}}
+ onTouchEnd={e=>{
+  const start=deliverySwipeStartX.current;deliverySwipeStartX.current=null;
+  if(start===null)return;
+  const touchX=e.changedTouches[0]?.clientX;
+  if(touchX===undefined)return;
+  const delta=touchX-start;
+  if(Math.abs(delta)<65)return;
+  const stages=['pedidos','aguardando_pagamento','entregues'] as const;
+  const i=stages.indexOf(deliveryMobileStage);
+  setDeliveryMobileStage(stages[Math.max(0,Math.min(stages.length-1,i+(delta<0?1:-1)))]);
+ }}>{(['pedidos','aguardando_pagamento','entregues'] as const).map(s=><section className={'lane'+(deliveryMobileStage===s?' mobile-current':'')} data-stage={s} key={s}><h3>{s==='pedidos'?'Pedidos':s==='entregues'?'Entregues':'Aguardando pagamento'} <span>{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===s).length}</span></h3>{!activeOrders.some(o=>o.channel==='delivery'&&o.stage===s)&&<div className="lane-empty"><span className="lane-empty-icon" aria-hidden="true">{s==='pedidos'?'▤':s==='entregues'?'✓':'◷'}</span><strong>{s==='pedidos'?'Tudo organizado por aqui':s==='entregues'?'Nenhuma entrega concluída':'Nenhum pagamento pendente'}</strong><p>{s==='pedidos'?'Os novos pedidos aparecerão nesta coluna.':s==='entregues'?'Os pedidos entregues e pagos aparecerão aqui.':'Pedidos entregues que ainda precisam ser recebidos aparecerão aqui.'}</p>{s==='pedidos'&&<button type="button" className="outline" onClick={()=>openSale('delivery')}>+ Criar pedido</button>}</div>}{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===s).map(o=><article className="card order" key={o.id}><div className="orderhead"><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><h3>{o.customer_name||'Cliente não identificado'}</h3><strong>{cash(Number(o.total))}</strong><span className={'payment-pill '+(o.payment_status==='paid'?'is-paid':'is-pending')}>{o.payment_status==='paid'?'✓ Pago':o.collect_on_delivery?'◷ Receber na entrega':'◷ A receber'} · {paymentLabels[o.payment_method]}</span>{o.collect_on_delivery&&o.payment_status==='pending'&&<small className="delivery-card-collection">Valor previsto na entrega: {cash(o.delivery_collection_amount==null?Number(o.total):Number(o.delivery_collection_amount))}</small>}<div className="actions"><button onClick={()=>print(o)}>⎙ Imprimir</button><button onClick={()=>void editSale(o)}>✎ Editar</button>{s!=='entregues'&&<button className="actionnext" onClick={()=>void advance(o)}>{s==='pedidos'?'Marcar entregue':'Confirmar pagamento'} →</button>}{s!=='pedidos'&&<button type="button" className="actionback" title="Devolver este pedido à coluna Pedidos sem alterar o pagamento" onClick={()=>void returnToOrders(o)}>↶ Voltar para Pedidos</button>}</div></article>)}</section>)}</div></>}
  {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>+ Nova venda de balcão</button></div><section className="card"><h3>Últimas vendas</h3>{activeOrders.filter(o=>o.channel==='balcao').slice(0,30).map(o=><div className="line-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><strong>{cash(Number(o.total))}</strong><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!activeOrders.some(o=>o.channel==='balcao')&&<p>Nenhuma venda registrada.</p>}</section></>}
  
  {page==='fiados'&&<div className="credit-page">
@@ -1099,7 +1120,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
    <input type="checkbox" checked={showArchivedProducts} onChange={e=>setShowArchivedProducts(e.target.checked)}/> Mostrar excluídos
   </label>}
  </div>
- <section className="card"><div className="tablewrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Ações</th></tr></thead>
+ <section className="card mobile-card-table mobile-products-table"><div className="tablewrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Ações</th></tr></thead>
  <tbody>{products.filter(p=>(showArchivedProducts||p.active)&&(p.name+' '+p.barcode+' '+p.sku).toLowerCase().includes(query.toLowerCase())).map(p=><tr key={p.id} className={!p.active?'product-archived-row':''}>
  <td><b>{p.name}</b><small>{p.unit} · {p.active?'Ativo':'Excluído'}</small></td>
  <td>{cats.find(x=>x.id===p.category_id)?.name||'Outros'}</td><td>{cash(Number(p.purchase_price))}</td>
@@ -1112,7 +1133,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   </button>
  </div>}</td></tr>)}</tbody></table></div></section>
  {admin&&<section className="card categories"><h3>Categorias</h3><div className="actions">{cats.map(c=><span className="chip" key={c.id}>{c.name}</span>)}</div><div className="actions"><input placeholder="Nova categoria" value={catName} onChange={e=>setCatName(e.target.value)}/><button className="outline" onClick={()=>void addCategory()}>Adicionar</button></div></section>}</>}
- {page==='clientes'&&<><div className="toolbar"><h2>Clientes</h2><button className="primary" onClick={()=>openCustomer()}>+ Novo cliente</button></div><input className="fullsearch" placeholder="Buscar por nome ou telefone" value={customerQuery} onChange={e=>setCustomerQuery(e.target.value)}/><section className="card"><div className="tablewrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th></th></tr></thead><tbody>{customers.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(customerQuery.toLowerCase())).map(c=><tr key={c.id}><td>{c.name||'—'}</td><td>{c.phone||'—'}</td><td>{[c.street,c.house_number,c.neighborhood].filter(Boolean).join(', ')||'—'}</td><td>{orders.filter(o=>o.customer_id===c.id&&o.status==='active').length}</td><td><button className="outline" onClick={()=>openCustomer(c)}>Editar</button></td></tr>)}</tbody></table></div></section></>}
+ {page==='clientes'&&<><div className="toolbar"><h2>Clientes</h2><button className="primary" onClick={()=>openCustomer()}>+ Novo cliente</button></div><input className="fullsearch" placeholder="Buscar por nome ou telefone" value={customerQuery} onChange={e=>setCustomerQuery(e.target.value)}/><section className="card mobile-card-table mobile-customers-table"><div className="tablewrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th></th></tr></thead><tbody>{customers.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(customerQuery.toLowerCase())).map(c=><tr key={c.id}><td>{c.name||'—'}</td><td>{c.phone||'—'}</td><td>{[c.street,c.house_number,c.neighborhood].filter(Boolean).join(', ')||'—'}</td><td>{orders.filter(o=>o.customer_id===c.id&&o.status==='active').length}</td><td><button className="outline" onClick={()=>openCustomer(c)}>Editar</button></td></tr>)}</tbody></table></div></section></>}
  {page==='relatorios'&&<><div className="toolbar"><h2>Histórico de vendas</h2>
   <div className="actions"><input placeholder="Número, nome ou telefone" value={orderQuery} onChange={e=>setOrderQuery(e.target.value)}/>
    {admin&&<label className="history-excluded-toggle"><input type="checkbox" checked={showExcludedOrders}
@@ -1131,7 +1152,11 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
     {excludingOrders?'Excluindo...':'Excluir selecionadas ('+selectedActiveOrders.length+')'}
    </button>
   </div>}
-  <section className="card"><div className="tablewrap"><table>
+  {admin&&<label className="mobile-history-select-all"><input type="checkbox" checked={allVisibleSelected}
+   onChange={e=>{const ids=new Set(historyActive.map(o=>o.id));
+    setSelectedOrderIds(prev=>e.target.checked?[...new Set([...prev,...ids])]:prev.filter(id=>!ids.has(id)));
+   }}/> Selecionar todas as vendas visíveis</label>}
+  <section className="card mobile-history-table"><div className="tablewrap"><table>
    <thead><tr>
     {admin&&<th><input type="checkbox" aria-label="Selecionar todas as vendas ativas nesta lista"
      checked={allVisibleSelected}
@@ -1141,15 +1166,15 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
     <th>Pedido</th><th>Data</th><th>Canal</th><th>Total</th><th>Pagamento</th><th>Ações</th>
    </tr></thead>
    <tbody>{visibleHistory.map(o=><tr key={o.id} className={o.status==='cancelled'?'history-excluded-row':''}>
-    {admin&&<td>{o.status==='active'&&<input type="checkbox"
+    {admin&&<td data-label="Selecionar">{o.status==='active'&&<input type="checkbox"
      aria-label={'Selecionar venda '+o.order_number} checked={selectedOrderIds.includes(o.id)}
      onChange={e=>setSelectedOrderIds(prev=>e.target.checked?[...new Set([...prev,o.id])]:prev.filter(id=>id!==o.id))}/>}</td>}
-    <td>#{o.order_number}{o.status==='cancelled'?' · Cancelada':''}</td>
-    <td>{fmt(o.sold_at)}</td><td>{o.channel}</td><td>{cash(Number(o.total))}</td>
-    <td>{creditBalances.some(c=>c.order_id===o.id)?
+    <td data-label="Pedido">#{o.order_number}{o.status==='cancelled'?' · Cancelada':''}</td>
+    <td data-label="Data">{fmt(o.sold_at)}</td><td data-label="Canal">{o.channel}</td><td data-label="Total">{cash(Number(o.total))}</td>
+    <td data-label="Pagamento">{creditBalances.some(c=>c.order_id===o.id)?
      (Number(creditBalances.find(c=>c.order_id===o.id)?.balance||0)===0?'Conta quitada':'Fiado: '+cash(Number(creditBalances.find(c=>c.order_id===o.id)?.balance||0)))
      :(o.payment_status==='paid'?'Recebido':'Pendente')}</td>
-    <td><div className="actions">
+    <td data-label="Ações"><div className="actions">
      <button className="outline" onClick={()=>print(o)}>Imprimir</button>
      {o.status==='active'&&<>
       <button className="outline" onClick={()=>void editSale(o)}>Editar</button>
@@ -1189,7 +1214,18 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
  disabled={!admin} onChange={e=>setSettings(v=>({...v,auto_print:e.target.checked}))}/>
  Solicitar impressão automática do cupom após salvar uma venda</label>
  <p>A impressão utiliza cupom de 80 mm e não abre outra aba. No Chrome convencional ainda pode aparecer a prévia: impressão sem diálogo exige configuração local de modo quiosque ou política gerenciada, além da impressora térmica definida como padrão. O navegador não confirma se o papel saiu; se houver problema, use Reimprimir.</p>{admin&&<button className="primary">Salvar configurações</button>}</form>{admin&&<div className="staff-panel"><h3>Usuários e permissões</h3><p>O usuário deve solicitar acesso primeiro. Apenas administradores podem liberar ou bloquear a conta.</p><form className="staff-form" onSubmit={manageStaff}><label>E-mail cadastrado<input type="email" required value={memberEmail} onChange={e=>setMemberEmail(e.target.value)} placeholder="usuario@exemplo.com"/></label><label>Perfil<select value={memberRole} onChange={e=>setMemberRole(e.target.value)}><option value="operador">Operador</option><option value="admin">Administrador</option></select></label><label>Status<select value={memberActive?'ativo':'inativo'} onChange={e=>setMemberActive(e.target.value==='ativo')}><option value="ativo">Ativo</option><option value="inativo">Bloqueado</option></select></label><button className="primary" disabled={busy}>Salvar permissão</button></form><div className="staff-list">{staffMembers.map(m=><div className="line-row" key={m.user_id}><strong>{m.display_name||m.user_id.slice(0,8)}</strong><span>{m.role==='admin'?'Administrador':'Operador'} · {m.active?'Ativo':'Bloqueado'}</span></div>)}</div></div>}</section>}
- <footer>GELADÃO · Uma unidade · {loading?'Atualizando dados...':'Dados protegidos por autenticação e RLS'}</footer></main>
+ <footer className="main-footer">GELADÃO · Uma unidade · {loading?'Atualizando dados...':'Dados protegidos por autenticação e RLS'}</footer></main>
+ <nav className="mobile-bottom-nav" aria-label="Navegação principal no celular">
+  {([['dashboard','Início','▦'],['balcao','Balcão','▤'],['delivery','Delivery','▥'],['fiados','Fiados','▧']] as [Page,string,string][]).map(([id,label,symbol])=>
+   <button type="button" key={id} className={page===id?'current':''} aria-current={page===id?'page':undefined}
+    onClick={()=>{setMobile(false);setPage(id);setNotice('');if(id==='balcao')resumeCounterOrOpen()}}>
+    <span aria-hidden="true">{symbol}</span><small>{label}</small>
+   </button>)}
+  <button type="button" className={mobile||!(['dashboard','balcao','delivery','fiados'] as Page[]).includes(page)?'current':''}
+   aria-expanded={mobile} aria-label="Mais módulos" onClick={()=>setMobile(v=>!v)}>
+   <span aria-hidden="true">☰</span><small>Mais</small>
+  </button>
+ </nav>
 
  {saleOpen&&saleChannel==='balcao'&&<div className="counter-overlay">
   <section className="counter-workspace" role="dialog" aria-modal="true" aria-label={editing?'Editar venda de balcão':'Nova venda de balcão'}>
@@ -1211,7 +1247,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
     </div>
     <div className="counter-main">
      <section className="counter-terminal">
-      
+      <button className="counter-mobile-delivery" type="button" onClick={switchCounterToDelivery}>▥ Abrir PDV Delivery <span>F9</span></button>
       <label className="counter-search-label" htmlFor="counter-search">Buscar produto</label>
       <div className="counter-search-wrap">
        
@@ -1334,7 +1370,10 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   </section>
  </div>}
 
- {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay"><div className="dialog card sale-workspace" role="dialog" aria-modal="true" aria-label={editing?"Editar venda":"Nova venda"}><div className="dialoghead"><div><h2>{editing?'Editar venda #'+editing.order_number:'Nova venda '+(saleChannel==='delivery'?'Delivery':'Balcão')}</h2><p>F1 volta ao Balcão · F2 abre nova venda · Esc fecha · Enter avança · F4 produtos · F6 endereço · F8 pagamento · Ctrl+Enter salva</p></div><button type="button" className="outline" onClick={closeSale} title="Fechar venda (Esc)">Fechar · Esc ×</button></div><form onKeyDown={advanceField} onSubmit={e=>{e.preventDefault();void saveSale()}}>
+ {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay"><div className="dialog card sale-workspace" role="dialog" aria-modal="true" aria-label={editing?"Editar venda":"Nova venda"}><div className="dialoghead"><div><h2>{editing?'Editar venda #'+editing.order_number:'Nova venda '+(saleChannel==='delivery'?'Delivery':'Balcão')}</h2><p>F1 volta ao Balcão · F2 abre nova venda · Esc fecha · Enter avança · F4 produtos · F6 endereço · F8 pagamento · Ctrl+Enter salva</p></div><button type="button" className="outline" onClick={closeSale} title="Fechar venda (Esc)">Fechar · Esc ×</button></div><div className="mobile-delivery-quick-total">
+ <span>Total da venda <strong>{cash(total)}</strong></span>
+ <button type="button" onClick={()=>document.getElementById('delivery-order-summary')?.scrollIntoView({behavior:'smooth',block:'start'})}>Ver resumo e finalizar</button>
+ </div><form onKeyDown={advanceField} onSubmit={e=>{e.preventDefault();void saveSale()}}>
  <div className="salegrid"><div className="formleft"><h3>Cliente <small>(opcional)</small></h3>
  <input autoFocus value={customerSearch}
  onKeyDown={e=>{
@@ -1375,7 +1414,7 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
   <div className="payment-fields">{saleChannel==='delivery'&&<label>Taxa de entrega (R$)<input data-nav value={form.delivery_fee} onChange={e=>updateForm('delivery_fee',e.target.value)}/></label>}<label>Desconto (R$)<input data-nav value={form.discount} onChange={e=>updateForm('discount',e.target.value)}/></label><label>Forma de pagamento<select data-nav id="payment-method" value={form.payment_method} onChange={e=>updateForm('payment_method',e.target.value)}>{Object.keys(paymentLabels).map(k=><option key={k} value={k}>{paymentLabels[k]}</option>)}</select></label>{saleChannel==='delivery'&&<><label className="checkbox collect-delivery-option"><input type="checkbox" checked={form.collect_on_delivery} onChange={e=>setForm(prev=>({...prev,collect_on_delivery:e.target.checked,paid:e.target.checked?false:prev.paid,delivery_collection_amount:e.target.checked?prev.delivery_collection_amount:''}))}/><span><b>Receber valor na entrega</b><small>Cobrar do cliente na entrega. Não marca o pedido como pago.</small></span></label>{form.collect_on_delivery&&<div className="delivery-collection-field"><label htmlFor="delivery-collection-amount">Valor para receber (R$) <small>Opcional, quando diferente do total</small><input id="delivery-collection-amount" type="number" min="0.01" max="999999.99" step="0.01" inputMode="decimal" placeholder={total.toFixed(2)} value={form.delivery_collection_amount} onChange={e=>updateForm('delivery_collection_amount',e.target.value)}/></label><small>{form.delivery_collection_amount.trim()?'Valor informado: '+cash(number(form.delivery_collection_amount))+' · Total da venda: '+cash(total):'Em branco: receber o total de '+cash(total)}. Não altera o faturamento nem registra pagamento parcial.</small>{form.delivery_collection_amount.trim()&&Number.isFinite(number(form.delivery_collection_amount))&&number(form.delivery_collection_amount)>total&&<small>Troco previsto (se for em dinheiro): {cash(number(form.delivery_collection_amount)-total)}</small>}{form.delivery_collection_amount.trim()&&Number.isFinite(number(form.delivery_collection_amount))&&number(form.delivery_collection_amount)<total&&<small className="delivery-collection-warning">Valor menor que o total: confira a diferença de {cash(total-number(form.delivery_collection_amount))} antes de confirmar o pagamento integral.</small>}</div>}</>}<label className="checkbox"><input type="checkbox" checked={form.paid} onChange={e=>setForm(prev=>({...prev,paid:e.target.checked,collect_on_delivery:e.target.checked?false:prev.collect_on_delivery,delivery_collection_amount:e.target.checked?'':prev.delivery_collection_amount}))}/>Pagamento recebido</label><label>Observações<textarea value={form.note} onChange={e=>updateForm('note',e.target.value)}/></label></div>
  </section>
  </div>
- <div className="summary order-summary" aria-label="Resumo do pedido">
+ <div id="delivery-order-summary" className="summary order-summary" aria-label="Resumo do pedido">
   <div className="order-summary-heading">
    <div><h3>Resumo do pedido</h3><small>Confira produtos e valores antes de finalizar.</small></div>
    <span className="order-summary-count">{cart.reduce((sum,line)=>sum+line.quantity,0)} un.</span>

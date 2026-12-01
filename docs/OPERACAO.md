@@ -85,3 +85,14 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - Para recuperar um cadastro, marque **Mostrar excluídos** e clique **Restaurar**.
 - A exclusão/restauração chama `public.set_product_active(uuid,boolean)`, que verifica se o usuário tem autorização de administrador.
 - Excluir um produto não apaga ou altera vendas já realizadas nem zera seu estoque. Os códigos cadastrados continuam reservados ao produto arquivado.
+
+## Experiência mobile exclusiva (até 720px)
+- O desktop mantém o desenho atual; os ajustes de disposição, tamanho e interação são ativados apenas em telas menores.
+- Barra de navegação inferior: Início, Balcão, Delivery, Fiados e Mais. O item **Mais** abre o menu com Estoque, Produtos, Clientes, Relatórios e Configurações. O menu é fechado ao selecionar um módulo ou tocar no fundo escurecido.
+- Delivery: três etapas em abas grandes com contadores (Pedidos, A receber, Entregues); navegação por toque ou gesto horizontal. Cada etapa mostra seus cartões e ações já existentes. Nova venda ocupa a tela inteira e mostra um acesso fixo ao resumo.
+- Balcão: campos maiores, busca e seleção de produto, carrinho em cartões verticais, total/ação de pagamento acessíveis no rodapé da janela. Botão visível **Abrir PDV Delivery** preserva o carrinho pausado via fluxo F9.
+- Dashboard: indicadores em duas colunas, gráficos e filtros encaixados. Fiados: consultas e recebimentos adaptados ao toque.
+- Produtos e Clientes: tabelas passam a cartões com informações e ações na vertical. Estoque: mercadorias em cartões mantendo ajustes e histórico acessíveis.
+- Nenhuma mudança nas RPCs, vendas, valores, caixa, fiados, autenticação, impressão ou regras de estoque. Layout e UX mobile somente.
+- As telas de vendas cobrem a navegação inferior enquanto um formulário/modal está aberto.
+- Checklist mobile de QA: 360x780 e 390x844 (Android/iPhone), 720px, toque em todos os botões, simular venda balcão/delivery sem confirmar compra real, rolagem do resumo, teclado virtual e nenhuma quebra de menu. Testar também desktop 1024/1440.
