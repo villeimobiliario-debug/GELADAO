@@ -38,9 +38,9 @@ export default function StockIntelligence({products,admin,refreshToken,onRestock
    const row=byId.get(product.id);
    const sold=Number(row?.units_sold||0);
    const avg=sold/30;
-   const stock=Math.max(0,Number(product.stock_qty)||0);
+   const stock=Number(product.stock_qty)||0;
    const min=Math.max(0,Number(product.min_stock)||0);
-   const cover=avg>0?stock/avg:null;
+   const cover=avg>0?Math.max(0,stock)/avg:null;
    const shortage=Math.max(0,Math.ceil(avg*targetDays+min-stock));
    const factor=product.fardo_enabled?Math.max(1,Number(product.units_per_fardo)||1):1;
    const suggestedFardos=product.fardo_enabled?Math.ceil(shortage/factor):0;
@@ -59,7 +59,7 @@ export default function StockIntelligence({products,admin,refreshToken,onRestock
  });
  const ranking=analysis.filter(x=>x.sold>0).sort((a,b)=>b.sold-a.sold).slice(0,5);
  const stagnant=analysis.filter(x=>x.stagnant).sort((a,b)=>a.product.name.localeCompare(b.product.name,'pt-BR'));
- const order=analysis.filter(x=>x.suggestedUnits>0&&x.avg>0)
+ const order=analysis.filter(x=>x.suggestedUnits>0&&(x.avg>0||x.stock<0))
   .sort((a,b)=>Number(b.low)-Number(a.low)||a.product.name.localeCompare(b.product.name,'pt-BR'));
  const filtered=order.filter(x=>locale(x.product.name).includes(locale(term.trim())));
  return <section className="stock-ai card" aria-label="Reposição inteligente">
@@ -85,7 +85,7 @@ export default function StockIntelligence({products,admin,refreshToken,onRestock
     <div className="stock-ai-panel">
      <h4>Alertas de estoque</h4>
      {alerts.length?alerts.slice(0,7).map(x=><div className="stock-ai-alert" key={x.product.id}>
-      <span><strong>{x.product.name}</strong><small>{x.stock===0?'Esgotado':x.cover!==null?fmt(x.cover)+' dias de cobertura':'Abaixo do mínimo'}</small></span>
+      <span><strong>{x.product.name}</strong><small>{x.stock<0?'Saldo negativo':x.stock===0?'Esgotado':x.cover!==null?fmt(x.cover)+' dias de cobertura':'Abaixo do mínimo'}</small></span>
       <b>{fmt(x.stock)} un.</b>
      </div>):<p className="stock-ai-empty">Nenhum alerta neste momento.</p>}
     </div>

@@ -147,3 +147,14 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - Se o cartão já foi cobrado na maquininha, a tela alerta para **não cobrar novamente**. Após regularizar estoque e concluir uma venda com êxito, o Balcão mantém o retorno já existente à nova venda, com o foco no campo de produtos.
 - O backend e as regras de saldo não foram afrouxados. Nenhum estoque foi alterado nem qualquer venda de teste lançada nesta correção.
 - Testes automatizados reproduzem a resposta `{message:'Estoque insuficiente de SPATEN LN', code:'P0001'}` e verificam que a mensagem real aparece corretamente.
+
+## Vendas com estoque zero ou negativo (01/12/2026)
+- **Balcão e Delivery:** produtos ativos podem ser vendidos mesmo com **Controlar estoque** ligado e saldo zero ou negativo. Não há confirmação adicional. As modalidades cartão, Pix, dinheiro, fiado e pagamento dividido continuam seguindo suas regras.
+- **Baixa de estoque real:** a venda mantém a movimentação e o débito; ex.: 0 unidade, venda de 3 → **-3 unidades**. O histórico da venda e de movimentos não é desativado.
+- **Fardos:** saldo de fardos fechados pode ficar negativo quando o pedido inclui um fardo sem estoque; unidades avulsas podem ficar negativas quando todos os fardos disponíveis foram abertos. O total é sempre `fardos fechados × unidades por fardo + unidades avulsas`. Mantém a mesma regra em edição/cancelamento.
+- **Reposição:** entradas posteriores podem diminuir a dívida, inclusive enquanto o saldo continuar negativo. Entrada de fardos abre automaticamente a quantidade necessária para abater dívida de avulsas, e o cálculo de custo médio evita divisão por zero ou custos negativos ao sair de um estoque devedor.
+- **Indicadores:** saldo negativo fica em destaque na aba Estoque, dentro do filtro **Zerados / negativos**. Reposição inteligente leva em conta os déficits. O valor monetário do estoque considera só quantidades positivas (não trata dívida como ativo).
+- **Segurança:** continuam valendo autenticação, checagem de usuário/administrador, limites de quantidades, transações, idempotência por request_id, preços, estoques controlados e trilha de auditoria.
+- O saldo negativo é **pendência de mercadoria**, não venda fictícia. Ajustes de inventário continuam exigindo motivo, e **somente administradores** lançam entradas.
+- A alteração de banco é feita em `supabase/permitir-venda-estoque-negativo.sql` e não corrige saldos antigos nem realiza vendas ao aplicar.
+- Para testar no aplicativo publicado após deploy: selecionar produto ativo com estoque zero no Balcão, finalizar no cartão; o cupom e a próxima venda devem seguir normalmente. Conferir -1 no Estoque. Cadastrar entrada e conferir recomposição. Repetir com venda de fardo e no Delivery.

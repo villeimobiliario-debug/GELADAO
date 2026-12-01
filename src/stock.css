@@ -220,3 +220,8 @@
  .stock-pack-physical span{font-size:10px}
  .stock-pack-exit-format button{font-size:12px;padding:10px 5px}
 }
+
+/* Débitos de estoque continuam visíveis, sem impedir uma venda. */
+.stock-status.negative{color:#a32f46;background:#ffebef;border:1px solid #f4b9c7}
+.stock-balance-negative{color:#be3045!important;font-weight:900}
+.stock-amount.stock-balance-negative{color:#be3045}
