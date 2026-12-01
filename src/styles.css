@@ -3099,10 +3099,9 @@ thead th{background:#fbfcfe}
  }
  .main > header .headright{flex:none}
  .main > header .headright .outline{
-   min-width:42px;min-height:42px;padding:8px;
-   font-size:0;border-radius:12px
+   min-width:85px;min-height:42px;padding:8px;
+   font-size:12px;border-radius:12px;white-space:nowrap
  }
- .main > header .headright .outline::first-letter{font-size:19px}
  .main .toolbar{align-items:stretch;gap:12px;margin-bottom:15px}
  .main .toolbar>div:first-child{min-width:0}
  .main .toolbar h2{font-size:19px}
