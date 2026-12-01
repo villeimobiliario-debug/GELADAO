@@ -33,7 +33,8 @@ const reasonLabels:Record<string,string>={
 };
 function stockStatus(p:StockProduct){
  if(!p.track_stock)return {key:'off',text:'Sem controle'};
- if(Number(p.stock_qty)<=0)return {key:'empty',text:'Esgotado'};
+ if(Number(p.stock_qty)<0)return {key:'negative',text:'Saldo negativo'};
+ if(Number(p.stock_qty)===0)return {key:'empty',text:'Esgotado'};
  if(Number(p.min_stock)>0&&Number(p.stock_qty)<=Number(p.min_stock))return {key:'low',text:'Estoque baixo'};
  return {key:'ok',text:'Normal'};
 }
@@ -92,7 +93,10 @@ function StockActionModal({products,initialProduct,initialAction,busy,onClose,on
  const entryTotal=action==='entrada'&&parsed!==null&&parsedPrice!==null?Math.round((parsed*parsedPrice+Number.EPSILON)*100)/100:null;
  const entryUnits=parsed!==null?parsed*(isPack?factor:1):null;
  const averagePreview=action==='entrada'&&selected&&entryUnits!==null&&entryUnits>0&&entryTotal!==null
-  ?Number(((Number(selected.stock_qty)*Number(selected.purchase_price)+entryTotal)/(Number(selected.stock_qty)+entryUnits)).toFixed(4)):null;
+  ?Number((Number(selected.stock_qty)<=0
+    ?parsedPrice!/(isPack?factor:1)
+    :(Number(selected.stock_qty)*Number(selected.purchase_price)+entryTotal)/
+     (Number(selected.stock_qty)+entryUnits)).toFixed(4)):null;
  const estimate=selected&&parsed!==null?
   (action==='entrada'?Number(selected.stock_qty)+parsed*(isPack?factor:1):
    action==='saida'?Number(selected.stock_qty)-parsed*(isPack&&exitFormat==='fardo'?factor:1):
@@ -115,7 +119,9 @@ function StockActionModal({products,initialProduct,initialAction,busy,onClose,on
   }
   if(action==='entrada'&&parsedPrice===null){setError('Informe o preço de entrada por unidade (maior que zero, até 2 casas decimais).');priceRef.current?.focus();return}
   if((action==='saida'||action==='inventario')&&!note.trim()){setError('Informe o motivo da saída ou do ajuste.');noteRef.current?.focus();return}
-  if(estimate===null||estimate<0||estimate>999999){setError('Estoque insuficiente ou acima do limite permitido.');return}
+  if(estimate===null||(action!=='entrada'&&estimate<0)||estimate>999999||estimate< -999999){
+   setError('Quantidade fora do limite permitido.');return;
+  }
   if(action==='inventario'&&estimate===Number(selected.stock_qty)){setError('A quantidade informada é igual ao estoque atual.');return}
   setSaving(true);setError('');
   try{
@@ -259,8 +265,8 @@ export default function StockPage({products,categories,operators,admin,onReload}
  const [initialProduct,setInitialProduct]=useState<string|null>(null);
  const controlled=products.filter(p=>p.active&&p.track_stock);
  const low=controlled.filter(p=>stockStatus(p).key==='low');
- const empty=controlled.filter(p=>stockStatus(p).key==='empty');
- const value=controlled.reduce((sum,p)=>sum+Number(p.stock_qty)*Number(p.purchase_price),0);
+ const empty=controlled.filter(p=>Number(p.stock_qty)<=0);
+ const value=controlled.reduce((sum,p)=>sum+Math.max(0,Number(p.stock_qty))*Number(p.purchase_price),0);
  const loadHistory=useCallback(async()=>{
   setLoading(true);setHistoryError('');
   try{
@@ -282,7 +288,7 @@ export default function StockPage({products,categories,operators,admin,onReload}
   const status=stockStatus(p).key;
   if(filter==='todos')return p.active&&p.track_stock;
   if(filter==='baixo')return status==='low';
-  if(filter==='esgotado')return status==='empty';
+  if(filter==='esgotado')return status==='empty'||status==='negative';
   if(filter==='sem_controle')return !p.track_stock&&p.active;
   return status==='ok';
  }).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')),[products,lower,filter]);
@@ -308,8 +314,8 @@ export default function StockPage({products,categories,operators,admin,onReload}
   <div className="stock-metrics">
    <article className="card stock-metric"><span>Produtos controlados</span><strong>{controlled.length}</strong><small>Com controle de estoque ativado</small></article>
    <article className="card stock-metric"><span>Estoque baixo</span><strong>{low.length}</strong><small>Até o limite mínimo configurado</small></article>
-   <article className="card stock-metric"><span>Produtos esgotados</span><strong>{empty.length}</strong><small>Quantidade disponível igual a zero</small></article>
-   <article className="card stock-metric"><span>Valor em estoque</span><strong>{money(value)}</strong><small>Quantidade × custo médio ponderado</small></article>
+   <article className="card stock-metric"><span>Sem saldo / negativos</span><strong>{empty.length}</strong><small>Estoque zerado ou abaixo de zero; venda permitida</small></article>
+   <article className="card stock-metric"><span>Valor em estoque</span><strong>{money(value)}</strong><small>Somente quantidades positivas × custo médio</small></article>
   </div>
   <StockIntelligence products={products} admin={admin} refreshToken={insightsRefresh}
     onRestock={id=>open('entrada',id)}/>
@@ -324,7 +330,7 @@ export default function StockPage({products,categories,operators,admin,onReload}
     <input type="search" aria-label="Buscar produto ou código" placeholder="Buscar por nome, código de barras ou SKU"
      value={query} onChange={e=>setQuery(e.target.value)}/>
     <div className="stock-filters" role="group" aria-label="Filtrar estoque">
-     {([{id:'todos',label:'Controlados'},{id:'baixo',label:'Baixo'},{id:'esgotado',label:'Esgotados'},{id:'normal',label:'Normal'},{id:'sem_controle',label:'Sem controle'}] as {id:StockFilter;label:string}[]).map(x=><button
+     {([{id:'todos',label:'Controlados'},{id:'baixo',label:'Baixo'},{id:'esgotado',label:'Zerados / negativos'},{id:'normal',label:'Normal'},{id:'sem_controle',label:'Sem controle'}] as {id:StockFilter;label:string}[]).map(x=><button
        key={x.id} type="button" className={filter===x.id?'selected':''} onClick={()=>setFilter(x.id)}>{x.label}</button>)}
     </div>
    </div>
@@ -335,11 +341,11 @@ export default function StockPage({products,categories,operators,admin,onReload}
      <td className="stock-code">{p.barcode||p.fardo_barcode||p.sku||'—'}</td>
      <td><strong className="stock-amount">{p.fardo_enabled?Number(p.closed_fardos):'—'}</strong></td>
      <td><strong>{p.fardo_enabled?quantity(Number(p.loose_units)):'—'}</strong></td>
-     <td><strong className="stock-amount">{p.track_stock?quantity(Number(p.stock_qty)):'—'}</strong></td>
+     <td><strong className={'stock-amount'+(Number(p.stock_qty)<0?' stock-balance-negative':'')}>{p.track_stock?quantity(Number(p.stock_qty)):'—'}</strong></td>
      <td>{p.track_stock?quantity(Number(p.min_stock)):'—'}</td>
      <td><span className={'stock-status '+stockStatus(p).key}>{stockStatus(p).text}</span></td>
      <td>{p.track_stock?averageMoney(Number(p.purchase_price)):'—'}</td>
-     <td>{p.track_stock?money(Number(p.stock_qty)*Number(p.purchase_price)):'—'}</td>
+     <td>{p.track_stock?money(Math.max(0,Number(p.stock_qty))*Number(p.purchase_price)):'—'}</td>
      <td>{admin&&p.active&&p.track_stock?<div className="stock-row-actions">
       <button className="outline" type="button" onClick={()=>open('entrada',p.id)} title="Entrada de mercadoria">+ Entrada</button>
       <button className="outline" type="button" onClick={()=>open('saida',p.id)} title="Registrar saída">− Saída</button>
@@ -350,7 +356,7 @@ export default function StockPage({products,categories,operators,admin,onReload}
    {!display.length&&<div className="stock-empty"><strong>{!controlled.length&&filter==='todos'?'Nenhum produto com controle ativado':'Nenhum produto encontrado'}</strong>
     <p>{!controlled.length&&filter==='todos'?'Ative “Controlar estoque” no cadastro do produto. Depois registre a quantidade inicial nesta aba.':'Altere a busca ou o filtro para ver outros produtos.'}</p>
    </div>}
-   <p className="stock-table-help">Produtos sem controle continuam disponíveis para venda normalmente, mas não entram nos saldos nem nos alertas de reposição.</p>
+   <p className="stock-table-help">Vendas são permitidas com estoque zero ou negativo. O saldo fica registrado como pendência de reposição até a próxima entrada. Produtos sem controle não entram nos alertas de estoque.</p>
   </section>
   <section className="card stock-history">
    <div className="stock-section-head"><div><h3>Histórico de movimentações</h3><p>Vendas, reposições, perdas, cancelamentos e ajustes registrados no Supabase.</p></div><span>{movementRows.length} registros exibidos</span></div>
