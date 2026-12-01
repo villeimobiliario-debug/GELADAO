@@ -3468,3 +3468,134 @@ thead th{background:#fbfcfe}
    flex:1 1 95px;min-height:43px;padding:9px 8px;font-size:12px
  }
 }
+
+/* GELADAO - PRODUTOS POR CATEGORIA
+   Uma tela para categorias; outra para os produtos selecionados.
+   Mantem os estilos existentes do cadastro, estoque e PDV. */
+.products-category-page{width:100%;max-width:1480px;margin:0 auto}
+.products-category-page .product-categories-header,
+.products-category-page .product-category-detail-header{
+ display:flex;align-items:center;justify-content:space-between;gap:16px;
+ margin-bottom:18px
+}
+.products-category-page .product-categories-header h2,
+.products-category-page .product-category-detail-header h2{
+ margin:0;font-size:21px;color:#162d4d;letter-spacing:-.5px
+}
+.products-category-page .product-categories-header p,
+.products-category-page .product-category-detail-header p{
+ margin:4px 0 0;color:#73839a;line-height:1.45;font-size:13px
+}
+.product-add-category{min-height:44px;white-space:nowrap}
+.product-category-grid{
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+ gap:14px;align-items:stretch
+}
+.product-category-card{
+ position:relative;display:flex;align-items:center;gap:14px;
+ min-height:108px;padding:21px 17px;text-align:left;
+ color:#183554;background:#fff;border:1px solid #dee8f5;
+ border-radius:16px;
+ box-shadow:0 4px 13px rgba(19,45,82,.045);
+ transition:border-color .18s,transform .18s,box-shadow .18s
+}
+.product-category-card:hover:not(:disabled){
+ border-color:#95baed;transform:translateY(-2px);
+ box-shadow:0 10px 22px rgba(17,58,126,.09);
+ background:#fbfdff
+}
+.product-category-card:focus-visible,.product-categories-back:focus-visible{
+ outline:3px solid #377dde;outline-offset:2px
+}
+.product-category-icon,.product-category-heading-icon{
+ width:58px;height:58px;flex:none;
+ display:grid;place-items:center;font-size:28px;
+ color:#184b97;background:#edf4ff;border:1px solid #dce9f9;
+ border-radius:15px
+}
+.product-category-info{min-width:0;display:grid;gap:8px;flex:1}
+.product-category-info strong{
+ color:#173657;font-size:16px;font-weight:800;line-height:1.25;overflow-wrap:anywhere
+}
+.product-category-info small{
+ display:block;color:#748aa5;font-size:12px;font-weight:560;line-height:1.35
+}
+.product-category-chevron{font-size:29px;font-weight:400;color:#9fb2cb;line-height:1}
+.product-category-create{
+ display:flex;align-items:end;justify-content:space-between;gap:14px;
+ padding:18px;margin-bottom:18px;border:1px solid #d7e7fa;
+ background:#f9fbff
+}
+.product-category-create label{flex:1;min-width:0;max-width:600px}
+.product-category-create input{min-height:45px}
+.product-category-create .actions{flex:none;gap:8px}
+.product-category-create button{min-height:45px;white-space:nowrap}
+.product-categories-back{
+ display:inline-flex;align-items:center;gap:7px;
+ min-height:40px;margin:0 0 16px;padding:8px 13px;
+ color:#235ca5;background:#eef5ff;border:1px solid #d8e7f8;
+ border-radius:10px;font-size:13px;font-weight:750
+}
+.product-categories-back:hover{background:#e2efff}
+.product-category-heading{display:flex;align-items:center;gap:13px;min-width:0}
+.product-category-heading>div{min-width:0}
+.product-category-heading-icon{width:53px;height:53px;font-size:26px;border-radius:14px}
+.product-category-detail-header .primary{min-height:47px}
+.product-category-list table{min-width:610px}
+.product-category-list tbody td:first-child b{font-weight:800;color:#203e65}
+.product-category-list tbody td strong{font-size:14px;color:#1c3d70}
+.product-category-list tbody td small{color:#7d8da6}
+.product-category-list tbody td .actions{gap:7px;justify-content:flex-end}
+.product-category-list tbody td .actions button{min-height:38px;min-width:68px}
+.product-category-empty{
+ display:flex;min-height:220px;flex-direction:column;align-items:center;
+ justify-content:center;gap:10px;text-align:center;padding:26px
+}
+.product-category-empty>span{font-size:36px}
+.product-category-empty strong{color:#23466f;font-size:17px}
+.product-category-empty p{margin:0 0 4px;font-size:13px;color:#74879f}
+.product-category-empty .primary{min-height:44px}
+@media(max-width:720px){
+ .products-category-page .product-categories-header,
+ .products-category-page .product-category-detail-header{
+  flex-direction:column;align-items:stretch;gap:12px;margin-bottom:14px
+ }
+ .products-category-page .product-categories-header h2,
+ .products-category-page .product-category-detail-header h2{font-size:20px}
+ .product-add-category,.product-category-detail-header .primary{width:100%;min-height:48px}
+ .product-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .product-category-card{
+  min-height:147px;align-items:flex-start;flex-direction:column;gap:10px;
+  padding:15px 12px;border-radius:15px
+ }
+ .product-category-icon{width:44px;height:44px;font-size:23px;border-radius:12px}
+ .product-category-info{gap:6px}
+ .product-category-info strong{font-size:14px;line-height:1.25}
+ .product-category-info small{font-size:11px}
+ .product-category-chevron{position:absolute;right:14px;top:16px;font-size:23px}
+ .product-category-create{align-items:stretch;flex-direction:column;padding:15px}
+ .product-category-create label{max-width:none;width:100%}
+ .product-category-create .actions{display:grid;grid-template-columns:1fr 1fr}
+ .product-category-create .actions button{min-width:0;padding:10px 8px;font-size:13px}
+ .product-categories-back{margin-bottom:14px}
+ .product-category-heading{gap:10px}
+ .product-category-heading-icon{width:48px;height:48px;font-size:24px}
+ .products-category-page .product-category-detail-header p{font-size:12px}
+ .product-category-list table{display:block;min-width:0}
+ .product-category-list td:nth-child(2)::before{content:"Custo"}
+ .product-category-list td:nth-child(3)::before{content:"Venda"}
+ .product-category-list td:nth-child(4)::before{content:"Estoque"}
+ .product-category-list td:nth-child(5)::before{content:"Ações"}
+ .product-category-list tbody td .actions{justify-content:stretch}
+ .product-category-list tbody td .actions button{min-height:44px}
+ .product-category-empty{min-height:210px;padding:24px 15px}
+}
+@media(max-width:350px){
+ .product-category-grid{gap:8px}
+ .product-category-card{padding:12px 10px;min-height:140px}
+ .product-category-info strong{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+ .product-category-card{transition:none}
+ .product-category-card:hover:not(:disabled){transform:none}
+}
