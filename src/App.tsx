@@ -6,6 +6,7 @@ import StockPage from './StockPage';
 import {QRCodeSVG} from 'qrcode.react';
 import {buildPixPayload} from './pix';
 import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
+import {checkoutErrorMessage,readableError} from './checkoutErrors';
 
 type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'config';
 type Staff={user_id:string;role:'admin'|'operador';active:boolean;display_name:string};
@@ -425,7 +426,15 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
      {remaining===0&&<button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy}>{busy?'Salvando...':'Finalizar · Enter'}</button>}</div>
     <p className="counter-pay-hint">Digite a forma, o valor e Enter. Valor vazio usa o saldo restante. Backspace desfaz a última parcela.</p>
    </section>}
-   {(error||externalError)&&<p className="counter-pay-error" role="alert">{error||externalError}</p>}
+   {(error||externalError)&&<div className="counter-pay-error" role="alert">
+    <strong>{externalError?'Venda não registrada':'Confira o pagamento'}</strong>
+    <span>{error||externalError}</span>
+    {externalError&&<>
+     {selected==='cartao'&&<small>Se você já cobrou na maquininha, não cobre novamente. Corrija o estoque e registre a venda.</small>}
+     <button type="button" onClick={onClose} disabled={busy}
+      onKeyDown={e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation()}}>Voltar ao Balcão e corrigir</button>
+    </>}
+   </div>}
    {stage!=='pix'&&<footer className="counter-pay-footer"><span>Esc · Voltar</span><span>Enter · Avançar / Confirmar</span></footer>}
   </div>
  </div>;
@@ -491,7 +500,7 @@ function App(){
  });
  const uncategorizedProducts=products.filter(product=>
   product.active&&(product.category_id===null||!cats.some(category=>category.id===product.category_id)));
- const showError=(error:unknown)=>setNotice(error instanceof Error?error.message:String(error));
+ const showError=(error:unknown)=>setNotice(readableError(error));
  const updateForm=(key:keyof Form,value:string|boolean)=>setForm(f=>({...f,[key]:value}));
  const loadStaff=useCallback(async(id:string)=>{const{data,error}=await sb.from('staff_profiles').select('user_id,role,active,display_name').eq('user_id',id).maybeSingle();if(error)showError(error.message);setStaff((data||null) as Staff|null)},[]);
  const refresh=useCallback(async()=>{setLoading(true);try{
@@ -838,7 +847,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
     }
    }
    if(saleChannel==='balcao')window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
-  }catch(err){if(payments){setCounterPaymentError(err instanceof Error?err.message:String(err))}else showError(err)}finally{setBusy(false)}}
+  }catch(err){if(payments){setCounterPaymentError(checkoutErrorMessage(err))}else showError(err)}finally{setBusy(false)}}
  const requestId=useRef(crypto.randomUUID());
  async function advance(o:Order){try{const {error}=await sb.rpc('advance_delivery',{p_order_id:o.id,p_expected_version:o.version});if(error)throw error;await refresh()}catch(err){showError(err)}}
  async function returnToOrders(o:Order){
