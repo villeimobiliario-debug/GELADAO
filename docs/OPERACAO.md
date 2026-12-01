@@ -77,3 +77,11 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - Exclusão em lote é transacional: se uma venda falhar ou sofrer alteração de versão, nenhuma é alterada no lote.
 - A exclusão não devolve dinheiro ao cliente, não estorna Pix nem cartão e não altera liquidação externa.
 - Não apagar pedidos diretamente via SQL; usar exclusivamente a função transacional.
+
+## Excluir produto sem confirmação (administrador)
+- Em **Produtos**, clique em **Excluir** na linha do produto. Não há janela de confirmação.
+- O item fica `active=false`, sai imediatamente da lista padrão e deixa de aparecer nas buscas de venda; não é removido fisicamente do banco.
+- Essa estratégia preserva vínculos com vendas antigas, relatórios, registros de estoque e auditoria.
+- Para recuperar um cadastro, marque **Mostrar excluídos** e clique **Restaurar**.
+- A exclusão/restauração chama `public.set_product_active(uuid,boolean)`, que verifica se o usuário tem autorização de administrador.
+- Excluir um produto não apaga ou altera vendas já realizadas nem zera seu estoque. Os códigos cadastrados continuam reservados ao produto arquivado.
