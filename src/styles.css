@@ -3723,3 +3723,32 @@ thead th{background:#fbfcfe}
  }
  .product-category-edit-button{font-size:10px}
 }
+
+/* Indicador discreto de margem bruta no cadastro de produtos. */
+.product-margin-preview{
+ display:flex;flex-direction:column;gap:4px;
+ padding:11px 14px;border:1px solid #d7e9e1;border-radius:11px;
+ background:#f4faf6;color:#235a43;
+}
+.product-margin-preview>div{
+ display:flex;align-items:center;justify-content:space-between;
+ gap:12px;min-width:0;
+}
+.product-margin-preview>div>span{font-size:12px;font-weight:720;line-height:1.35}
+.product-margin-preview strong{
+ flex:none;font-size:19px;line-height:1.15;
+ font-weight:850;font-variant-numeric:tabular-nums;
+}
+.product-margin-preview small{font-size:11px;color:#547a69;line-height:1.35}
+.product-margin-preview.negative{
+ color:#a83636;background:#fff5f4;border-color:#f3d4d0;
+}
+.product-margin-preview.negative small{color:#aa6760}
+.product-margin-preview.zero{
+ color:#8d631c;background:#fffaf0;border-color:#eee0bf;
+}
+.product-margin-preview.zero small{color:#947d4e}
+@media(max-width:720px){
+ .product-margin-preview{padding:11px 12px;gap:5px}
+ .product-margin-preview strong{font-size:20px}
+}

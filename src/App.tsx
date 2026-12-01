@@ -466,6 +466,14 @@ function App(){
  const [form,setForm]=useState<Form>(initialForm),[cart,setCart]=useState<Line[]>([]),[productSearch,setProductSearch]=useState(''),[customerSearch,setCustomerSearch]=useState(''),[customerChoiceIndex,setCustomerChoiceIndex]=useState(-1);
  const [newProduct,setNewProduct]=useState(false),[editProduct,setEditProduct]=useState<Product|null>(null);
  const [productForm,setProductForm]=useState({name:'',category_id:'',barcode:'',sku:'',unit:'UN',purchase_price:'0',sale_price:'0',track_stock:false,stock_qty:'0',min_stock:'0',active:true,fardo_enabled:false,units_per_fardo:'12',fardo_sale_price:'0',fardo_barcode:''});
+ // Indicador visual calculado em tempo real, sem gravar ou alterar preços.
+ // Margem bruta = (venda - compra) / venda, e não markup sobre o custo.
+ const productGrossMargin=useMemo(()=>{
+  const cost=number(productForm.purchase_price);
+  const sale=number(productForm.sale_price);
+  return Number.isFinite(cost)&&Number.isFinite(sale)&&cost>=0&&sale>0
+   ?(sale-cost)/sale*100:null;
+ },[productForm.purchase_price,productForm.sale_price]);
  const [newCustomer,setNewCustomer]=useState(false),[editCustomer,setEditCustomer]=useState<Customer|null>(null);
  const [custForm,setCustForm]=useState({name:'',phone:'',street:'',neighborhood:'',house_number:'',complement:''});
  const [catName,setCatName]=useState(''),[catIcon,setCatIcon]=useState('📦');
@@ -1611,7 +1619,14 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   </div>
   <div className="order-summary-breakdown"><div className="sumline"><span>Subtotal</span><b>{cash(subtotal)}</b></div><div className="sumline"><span>Entrega</span><b>{cash(saleChannel==='delivery'?number(form.delivery_fee):0)}</b></div>{number(form.discount)>0&&<div className="sumline"><span>Desconto</span><b>− {cash(number(form.discount))}</b></div>}<div className="sumline total"><span>Total</span><strong>{cash(total)}</strong></div>{saleChannel==='delivery'&&form.collect_on_delivery&&<div className="sumline delivery-collection-summary"><span>Valor na entrega</span><b>{cash(form.delivery_collection_amount.trim()?number(form.delivery_collection_amount):total)}</b></div>}<button type="submit" className="primary" disabled={busy||!cart.length}>{busy?'Salvando...':editing?'Salvar alterações':'Finalizar venda'}</button><small>A venda é confirmada somente após gravação no Supabase.</small></div>
  </div></div></form></div></div>}
- {newProduct&&<div className="overlay"><section className="dialog card compact"><div className="dialoghead"><h2>{editProduct?'Editar produto':'Cadastrar produto'}</h2><button className="outline" onClick={()=>setNewProduct(false)}>×</button></div><form onSubmit={saveProduct} className="fieldgrid"><label className="span2">Nome<input required value={productForm.name} onChange={e=>setProductForm(s=>({...s,name:e.target.value}))}/></label><label className="span2">Unidade<input value={productForm.unit} onChange={e=>setProductForm(s=>({...s,unit:e.target.value}))}/></label><label>{editProduct?.track_stock?'Custo médio do estoque':'Preço de compra'}<input required disabled={Boolean(editProduct?.track_stock)} value={productForm.purchase_price} onChange={e=>setProductForm(s=>({...s,purchase_price:e.target.value}))}/></label><label>Preço de venda<input required value={productForm.sale_price} onChange={e=>setProductForm(s=>({...s,sale_price:e.target.value}))}/></label><label className="span2 checkbox"><input type="checkbox" checked={productForm.fardo_enabled} onChange={e=>setProductForm(v=>({...v,fardo_enabled:e.target.checked,track_stock:e.target.checked?true:v.track_stock}))}/> Vender também em fardos</label>
+ {newProduct&&<div className="overlay"><section className="dialog card compact"><div className="dialoghead"><h2>{editProduct?'Editar produto':'Cadastrar produto'}</h2><button className="outline" onClick={()=>setNewProduct(false)}>×</button></div><form onSubmit={saveProduct} className="fieldgrid"><label className="span2">Nome<input required value={productForm.name} onChange={e=>setProductForm(s=>({...s,name:e.target.value}))}/></label><label className="span2">Unidade<input value={productForm.unit} onChange={e=>setProductForm(s=>({...s,unit:e.target.value}))}/></label><label>{editProduct?.track_stock?'Custo médio do estoque':'Preço de compra'}<input required disabled={Boolean(editProduct?.track_stock)} value={productForm.purchase_price} onChange={e=>setProductForm(s=>({...s,purchase_price:e.target.value}))}/></label><label>Preço de venda<input required value={productForm.sale_price} onChange={e=>setProductForm(s=>({...s,sale_price:e.target.value}))}/></label>
+ <div className={'product-margin-preview span2'+(productGrossMargin!==null&&productGrossMargin<0?' negative':productGrossMargin===0?' zero':'')} aria-live="polite">
+  <div><span>Margem bruta estimada</span>
+   <strong>{productGrossMargin===null?'—':productGrossMargin.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'}</strong>
+  </div>
+  <small>{productGrossMargin===null?'Informe o preço de venda para calcular.':'Calculada sobre o preço de venda, antes de taxas e despesas.'}</small>
+ </div>
+ <label className="span2 checkbox"><input type="checkbox" checked={productForm.fardo_enabled} onChange={e=>setProductForm(v=>({...v,fardo_enabled:e.target.checked,track_stock:e.target.checked?true:v.track_stock}))}/> Vender também em fardos</label>
  {productForm.fardo_enabled&&<>
   <label>Unidades em cada fardo<input type="number" min="2" max="120" step="1" required value={productForm.units_per_fardo} onChange={e=>setProductForm(v=>({...v,units_per_fardo:e.target.value}))}/></label>
   <label>Preço de venda do fardo<input type="number" min=".01" step=".01" required value={productForm.fardo_sale_price} onChange={e=>setProductForm(v=>({...v,fardo_sale_price:e.target.value}))}/></label>
