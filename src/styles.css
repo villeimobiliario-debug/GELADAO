@@ -3418,3 +3418,53 @@ thead th{background:#fbfcfe}
  .mobile-delivery-quick-total button{font-size:11px}
  .counter-total-panel>strong{font-size:22px}
 }
+
+/* Histórico operacional em cartões mobile, com seleção em massa acessível. */
+.mobile-history-select-all{display:none}
+@media(max-width:720px){
+ .mobile-history-select-all{
+   display:flex;flex-direction:row;align-items:center;gap:10px;
+   min-height:42px;margin:7px 0 12px;padding:10px 13px;
+   border:1px solid #d7e5f7;border-radius:11px;background:#edf4ff;
+   color:#325a91;font-size:13px;font-weight:800
+ }
+ .mobile-history-select-all input{width:19px;height:19px;flex:none;accent-color:#165fcf}
+ .mobile-history-table{
+   padding:0!important;border:0!important;background:transparent!important;
+   box-shadow:none!important
+ }
+ .mobile-history-table .tablewrap{overflow:visible}
+ .mobile-history-table table{display:block;min-width:0;width:100%}
+ .mobile-history-table thead{display:none}
+ .mobile-history-table tbody{display:grid;gap:10px}
+ .mobile-history-table tbody tr{
+   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;
+   padding:14px;background:white;border:1px solid #dfe8f4;
+   border-radius:14px;box-shadow:0 4px 14px rgba(21,50,96,.05)
+ }
+ .mobile-history-table tbody td{
+   min-width:0;display:flex;flex-direction:column;gap:3px;
+   padding:0!important;border:0!important;font-size:13px;overflow-wrap:anywhere
+ }
+ .mobile-history-table tbody td::before{
+   content:attr(data-label);display:block;font-size:10px;font-weight:800;
+   letter-spacing:.55px;text-transform:uppercase;color:#8193aa
+ }
+ .mobile-history-table tbody td[data-label="Selecionar"]{
+   grid-column:1/-1;padding-bottom:7px!important;border-bottom:1px solid #eaf0f7!important
+ }
+ .mobile-history-table tbody td[data-label="Selecionar"] input{
+   width:21px;height:21px;accent-color:#2168ce
+ }
+ .mobile-history-table tbody td[data-label="Pedido"]{font-size:16px;font-weight:840;color:#183d74}
+ .mobile-history-table tbody td[data-label="Pagamento"]{grid-column:1/-1}
+ .mobile-history-table tbody td[data-label="Ações"]{
+   grid-column:1/-1;padding-top:10px!important;border-top:1px solid #eaf0f7!important
+ }
+ .mobile-history-table td[data-label="Ações"]>.actions{
+   width:100%;display:flex;flex-wrap:wrap;gap:7px
+ }
+ .mobile-history-table td[data-label="Ações"] button{
+   flex:1 1 95px;min-height:43px;padding:9px 8px;font-size:12px
+ }
+}
