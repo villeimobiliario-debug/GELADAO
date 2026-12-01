@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test:pix": "node --experimental-strip-types --test scripts/test-pix.mjs",
     "test:auth": "node --experimental-strip-types --test scripts/test-auth-recovery.mjs",
-    "test:checkout": "node --experimental-strip-types --test scripts/test-checkout-errors.mjs"
+    "test:checkout": "node --experimental-strip-types --test scripts/test-checkout-errors.mjs",
+    "test:stock-negative": "node --test scripts/test-negative-stock.mjs"
   },
   "dependencies": {
     "react": "19.2.0",
