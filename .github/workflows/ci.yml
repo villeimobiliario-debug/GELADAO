@@ -21,5 +21,7 @@ jobs:
         run: npm run test:auth
       - name: Verify checkout errors
         run: npm run test:checkout
+      - name: Verify negative stock sales
+        run: npm run test:stock-negative
       - name: Typecheck and build
         run: npm run build
