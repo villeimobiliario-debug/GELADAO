@@ -1157,26 +1157,101 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   </div>
  </div>}
  {page==='estoque'&&<StockPage products={products} categories={cats} operators={staffMembers} admin={Boolean(admin)} onReload={refresh}/>}
- {page==='produtos'&&<><div className="toolbar"><div><h2>Produtos e categorias</h2><p>Preço de custo, venda e estoque opcional</p></div>{admin&&<button className="primary" onClick={()=>openProduct()}>+ Cadastrar produto</button>}</div>
- <div className="product-search-tools">
-  <input className="fullsearch" placeholder="Buscar produto, código de barras ou SKU" value={query} onChange={e=>setQuery(e.target.value)}/>
-  {admin&&<label className="product-archived-toggle">
-   <input type="checkbox" checked={showArchivedProducts} onChange={e=>setShowArchivedProducts(e.target.checked)}/> Mostrar excluídos
-  </label>}
- </div>
- <section className="card mobile-card-table mobile-products-table"><div className="tablewrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Ações</th></tr></thead>
- <tbody>{products.filter(p=>(showArchivedProducts||p.active)&&(p.name+' '+p.barcode+' '+p.sku).toLowerCase().includes(query.toLowerCase())).map(p=><tr key={p.id} className={!p.active?'product-archived-row':''}>
- <td><b>{p.name}</b><small>{p.unit} · {p.active?'Ativo':'Excluído'}</small></td>
- <td>{cats.find(x=>x.id===p.category_id)?.name||'Outros'}</td><td>{cash(Number(p.purchase_price))}</td>
- <td>{cash(Number(p.sale_price))}</td><td>{p.track_stock?String(p.stock_qty):'Não controlado'}</td>
- <td>{admin&&<div className="actions">
-  <button className="outline" type="button" onClick={()=>openProduct(p)} disabled={Boolean(changingProductId)}>Editar</button>
-  <button type="button" className={p.active?'danger':'outline'} disabled={Boolean(changingProductId)||busy}
-   onClick={()=>void setProductAvailability(p,!p.active)}>
-   {changingProductId===p.id?'Salvando...':p.active?'Excluir':'Restaurar'}
-  </button>
- </div>}</td></tr>)}</tbody></table></div></section>
- {admin&&<section className="card categories"><h3>Categorias</h3><div className="actions">{cats.map(c=><span className="chip" key={c.id}>{c.name}</span>)}</div><div className="actions"><input placeholder="Nova categoria" value={catName} onChange={e=>setCatName(e.target.value)}/><button className="outline" onClick={()=>void addCategory()}>Adicionar</button></div></section>}</>}
+ {page==='produtos'&&<section className="products-category-page">
+  {selectedProductCategory===null?<>
+   <div className="toolbar product-categories-header">
+    <div><h2>Categorias de produtos</h2><p>Selecione uma categoria para visualizar e cadastrar produtos.</p></div>
+    {admin&&<button className="outline product-add-category" type="button" aria-expanded={showCategoryForm}
+     onClick={()=>setShowCategoryForm(v=>!v)}>+ Nova categoria</button>}
+   </div>
+   {admin&&showCategoryForm&&<form className="product-category-create card"
+    onSubmit={e=>{e.preventDefault();void addCategory()}}>
+    <label htmlFor="new-product-category">Nome da categoria
+     <input id="new-product-category" autoFocus required maxLength={80}
+      placeholder="Ex.: Cervejas, Refrigerantes, Gelo" value={catName}
+      onChange={e=>setCatName(e.target.value)}/></label>
+    <div className="actions">
+     <button className="primary" type="submit" disabled={creatingCategory||!catName.trim()}>
+      {creatingCategory?'Criando...':'Criar categoria'}
+     </button>
+     <button className="outline" type="button" disabled={creatingCategory}
+      onClick={()=>{setShowCategoryForm(false);setCatName('')}}>Cancelar</button>
+    </div>
+   </form>}
+   <div className="product-category-grid">
+    {cats.map(category=><button key={category.id} type="button" className="product-category-card"
+     onClick={()=>{setSelectedProductCategory(category.id);setQuery('');setShowArchivedProducts(false)}}>
+     <span className="product-category-icon" aria-hidden="true">{productCategorySymbol(category.name)}</span>
+     <span className="product-category-info">
+      <strong>{category.name}</strong>
+      <small>{products.filter(product=>product.category_id===category.id&&product.active).length} produtos{!category.active?' · Categoria inativa':''}</small>
+     </span>
+     <span className="product-category-chevron" aria-hidden="true">›</span>
+    </button>)}
+    <button type="button" className="product-category-card" onClick={()=>{
+     setSelectedProductCategory('uncategorized');setQuery('');setShowArchivedProducts(false);
+    }}>
+     <span className="product-category-icon" aria-hidden="true">📦</span>
+     <span className="product-category-info"><strong>Sem categoria</strong>
+      <small>{uncategorizedProducts.length} produtos</small>
+     </span>
+     <span className="product-category-chevron" aria-hidden="true">›</span>
+    </button>
+   </div>
+  </>:<>
+   <button className="product-categories-back" type="button" onClick={()=>{
+    setSelectedProductCategory(null);setQuery('');setShowArchivedProducts(false);
+   }}>‹ Todas as categorias</button>
+   <div className="toolbar product-category-detail-header">
+    <div className="product-category-heading">
+     <span className="product-category-heading-icon" aria-hidden="true">
+      {selectedCategory?productCategorySymbol(selectedCategory.name):'📦'}
+     </span>
+     <div><h2>{selectedCategory?.name||'Sem categoria'}</h2>
+      <p>{categoryProducts.length} produtos na lista</p>
+     </div>
+    </div>
+    {admin&&(!selectedCategory||selectedCategory.active)&&<button className="primary" type="button"
+     onClick={()=>openProduct(undefined,selectedProductCategory)}>
+     + Adicionar produto
+    </button>}
+   </div>
+   <div className="product-search-tools">
+    <input className="fullsearch" type="search" placeholder="Buscar produto nesta categoria, código de barras ou SKU"
+     value={query} onChange={e=>setQuery(e.target.value)}/>
+    {admin&&<label className="product-archived-toggle">
+     <input type="checkbox" checked={showArchivedProducts}
+      onChange={e=>setShowArchivedProducts(e.target.checked)}/> Mostrar excluídos
+    </label>}
+   </div>
+   {categoryProducts.length?<section className="card mobile-card-table mobile-products-table product-category-list">
+    <div className="tablewrap"><table>
+     <thead><tr><th>Produto</th><th>Custo</th><th>Venda</th><th>Estoque</th><th>Ações</th></tr></thead>
+     <tbody>{categoryProducts.map(product=><tr key={product.id} className={!product.active?'product-archived-row':''}>
+      <td><b>{product.name}</b><small>{product.unit} · {product.active?'Ativo':'Excluído'}</small></td>
+      <td>{cash(Number(product.purchase_price))}</td>
+      <td><strong>{cash(Number(product.sale_price))}</strong>
+       {product.fardo_enabled&&<small>Fardo: {cash(Number(product.fardo_sale_price))}</small>}
+      </td>
+      <td>{product.track_stock?String(product.stock_qty):'Não controlado'}</td>
+      <td>{admin&&<div className="actions">
+       <button className="outline" type="button" onClick={()=>openProduct(product)} disabled={Boolean(changingProductId)}>Editar</button>
+       <button className={product.active?'danger':'outline'} type="button" disabled={Boolean(changingProductId)||busy}
+        onClick={()=>void setProductAvailability(product,!product.active)}>
+        {changingProductId===product.id?'Salvando...':product.active?'Excluir':'Restaurar'}
+       </button>
+      </div>}</td>
+     </tr>)}</tbody>
+    </table></div>
+   </section>:<div className="card product-category-empty">
+    <span aria-hidden="true">📦</span>
+    <strong>{query?'Nenhum produto encontrado':'Nenhum produto nesta categoria'}</strong>
+    <p>{query?'Tente outro nome ou código de barras.':'Adicione o primeiro produto ou retorne às categorias.'}</p>
+    {!query&&admin&&(!selectedCategory||selectedCategory.active)&&<button className="primary" type="button"
+     onClick={()=>openProduct(undefined,selectedProductCategory)}>+ Adicionar produto</button>}
+   </div>}
+  </>}
+ </section>}
  {page==='clientes'&&<><div className="toolbar"><h2>Clientes</h2><button className="primary" onClick={()=>openCustomer()}>+ Novo cliente</button></div><input className="fullsearch" placeholder="Buscar por nome ou telefone" value={customerQuery} onChange={e=>setCustomerQuery(e.target.value)}/><section className="card mobile-card-table mobile-customers-table"><div className="tablewrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th></th></tr></thead><tbody>{customers.filter(c=>(c.name+' '+c.phone).toLowerCase().includes(customerQuery.toLowerCase())).map(c=><tr key={c.id}><td>{c.name||'—'}</td><td>{c.phone||'—'}</td><td>{[c.street,c.house_number,c.neighborhood].filter(Boolean).join(', ')||'—'}</td><td>{orders.filter(o=>o.customer_id===c.id&&o.status==='active').length}</td><td><button className="outline" onClick={()=>openCustomer(c)}>Editar</button></td></tr>)}</tbody></table></div></section></>}
  {page==='relatorios'&&<><div className="toolbar"><h2>Histórico de vendas</h2>
   <div className="actions"><input placeholder="Número, nome ou telefone" value={orderQuery} onChange={e=>setOrderQuery(e.target.value)}/>
