@@ -431,7 +431,8 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     <span>{error||externalError}</span>
     {externalError&&<>
      {selected==='cartao'&&<small>Se você já cobrou na maquininha, não cobre novamente. Corrija o estoque e registre a venda.</small>}
-     <button type="button" onClick={onClose} disabled={busy}>Voltar ao Balcão e corrigir</button>
+     <button type="button" onClick={onClose} disabled={busy}
+      onKeyDown={e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation()}}>Voltar ao Balcão e corrigir</button>
     </>}
    </div>}
    {stage!=='pix'&&<footer className="counter-pay-footer"><span>Esc · Voltar</span><span>Enter · Avançar / Confirmar</span></footer>}
