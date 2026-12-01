@@ -3002,3 +3002,13 @@ thead th{background:#fbfcfe}
  .history-batch-toolbar{align-items:stretch}
  .history-batch-toolbar .danger{width:100%}
 }
+
+/* Mensagem visivel apos exclusao de vendas, inclusive lotes parcialmente protegidos. */
+.history-exclusion-feedback{
+ margin:8px 0 14px;
+ padding:10px 0;
+ color:#385b82;
+ font-size:14px;
+ font-weight:750;
+ line-height:1.5;
+}
