@@ -1152,7 +1152,11 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
     {excludingOrders?'Excluindo...':'Excluir selecionadas ('+selectedActiveOrders.length+')'}
    </button>
   </div>}
-  <section className="card"><div className="tablewrap"><table>
+  {admin&&<label className="mobile-history-select-all"><input type="checkbox" checked={allVisibleSelected}
+   onChange={e=>{const ids=new Set(historyActive.map(o=>o.id));
+    setSelectedOrderIds(prev=>e.target.checked?[...new Set([...prev,...ids])]:prev.filter(id=>!ids.has(id)));
+   }}/> Selecionar todas as vendas visíveis</label>}
+  <section className="card mobile-history-table"><div className="tablewrap"><table>
    <thead><tr>
     {admin&&<th><input type="checkbox" aria-label="Selecionar todas as vendas ativas nesta lista"
      checked={allVisibleSelected}
@@ -1162,15 +1166,15 @@ fardo_enabled:p?.fardo_enabled||false,units_per_fardo:String(p?.units_per_fardo|
     <th>Pedido</th><th>Data</th><th>Canal</th><th>Total</th><th>Pagamento</th><th>Ações</th>
    </tr></thead>
    <tbody>{visibleHistory.map(o=><tr key={o.id} className={o.status==='cancelled'?'history-excluded-row':''}>
-    {admin&&<td>{o.status==='active'&&<input type="checkbox"
+    {admin&&<td data-label="Selecionar">{o.status==='active'&&<input type="checkbox"
      aria-label={'Selecionar venda '+o.order_number} checked={selectedOrderIds.includes(o.id)}
      onChange={e=>setSelectedOrderIds(prev=>e.target.checked?[...new Set([...prev,o.id])]:prev.filter(id=>id!==o.id))}/>}</td>}
-    <td>#{o.order_number}{o.status==='cancelled'?' · Cancelada':''}</td>
-    <td>{fmt(o.sold_at)}</td><td>{o.channel}</td><td>{cash(Number(o.total))}</td>
-    <td>{creditBalances.some(c=>c.order_id===o.id)?
+    <td data-label="Pedido">#{o.order_number}{o.status==='cancelled'?' · Cancelada':''}</td>
+    <td data-label="Data">{fmt(o.sold_at)}</td><td data-label="Canal">{o.channel}</td><td data-label="Total">{cash(Number(o.total))}</td>
+    <td data-label="Pagamento">{creditBalances.some(c=>c.order_id===o.id)?
      (Number(creditBalances.find(c=>c.order_id===o.id)?.balance||0)===0?'Conta quitada':'Fiado: '+cash(Number(creditBalances.find(c=>c.order_id===o.id)?.balance||0)))
      :(o.payment_status==='paid'?'Recebido':'Pendente')}</td>
-    <td><div className="actions">
+    <td data-label="Ações"><div className="actions">
      <button className="outline" onClick={()=>print(o)}>Imprimir</button>
      {o.status==='active'&&<>
       <button className="outline" onClick={()=>void editSale(o)}>Editar</button>
