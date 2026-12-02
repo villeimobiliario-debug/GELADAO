@@ -75,7 +75,7 @@ function newForm(c?:Customer):Form{return {...initialForm,customer_id:c?.id||'',
 type CounterMethod='dinheiro'|'pix'|'cartao'|'conta';
 type CounterPayment={method:CounterMethod;amount:number;tendered_amount:number|null};
 type PixMatch={id:string;amountCents:number;approvedAt:string};
-type PixAssociation={paymentId:string;startedAt:number;amountCents:number;requestId:string};
+type PixAssociation={paymentId:string;startedAt:number;amountCents:number;requestId:string;automatic?:boolean};
 async function pixApi<T>(path:string,body:unknown,signal?:AbortSignal):Promise<T>{
  const {data,error}=await sb.auth.getSession();
  if(error||!data.session)throw Error('Sessão expirada. Faça login novamente.');
@@ -214,13 +214,11 @@ function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy,confi
  if(confirmWithEnter){
   return <div className="counter-pix-panel counter-pix-panel-simple">
    {payload?<div className="counter-pix-qr" aria-label={'QR Code Pix para '+cash(amount)}>
-    <QRCodeSVG value={payload} size={320} level="M" marginSize={2}/>
+    <QRCodeSVG value={payload} size={280} level="M" marginSize={2}/>
    </div>:<p className="counter-pix-setup" role="alert">
     {error||'QR Code Pix indisponível.'} Confira os dados Pix nas configurações.
    </p>}
-   {payload&&<p className="counter-pix-enter-hint">
-    Confirme o recebimento antes de finalizar.
-   </p>}
+   
   </div>;
  }
  return <div className="counter-pix-panel">
@@ -266,6 +264,8 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
  const [pixVerified,setPixVerified]=useState(false);
  const [pixMatches,setPixMatches]=useState<PixMatch[]>([]),[pixSelected,setPixSelected]=useState(''),[pixBankError,setPixBankError]=useState(''),[pixStartedAt,setPixStartedAt]=useState(0);
  const pixSeen=useRef(new Set<string>());
+ const pixAuto=useRef({id:'',count:0,blocked:false,attempted:false,startedAt:0});
+ const [pixNeedsReview,setPixNeedsReview]=useState(false);
  const pixAudioRef=useRef<AudioContext|null>(null);
  useEffect(()=>()=>{void pixAudioRef.current?.close().catch(()=>{})},[]);
  const dialogRef=useRef<HTMLDivElement>(null),cashRef=useRef<HTMLInputElement>(null),splitRef=useRef<HTMLInputElement>(null);
@@ -283,13 +283,16 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
  useEffect(()=>{
   if(stage!=='pix'||!fullPix.payload||!allowBankPix)return;
   let stopped=false;let timer:number|undefined;const controller=new AbortController();
-  const startedAt=Date.now();setPixStartedAt(startedAt);setPixMatches([]);setPixSelected('');setPixBankError('');pixSeen.current.clear();
+  const startedAt=Date.now();pixAuto.current={id:'',count:0,blocked:false,attempted:false,startedAt};setPixNeedsReview(false);setPixStartedAt(startedAt);setPixMatches([]);setPixSelected('');setPixBankError('');pixSeen.current.clear();
   const poll=async()=>{
    try{
     const result=await pixApi<{matches:PixMatch[]}>('search',{amountCents:totalCents,startedAt,requestId:saleRequestId},controller.signal);
     if(stopped)return;
     const matches=result.matches;
-    setPixMatches(matches);setPixBankError('');
+     const auto=pixAuto.current;
+     if(matches.length>1||(auto.id&&matches.length===1&&auto.id!==matches[0].id)){auto.blocked=true;setPixNeedsReview(true)}
+     if(matches.length===1){auto.count=auto.id===matches[0].id?auto.count+1:1;auto.id=matches[0].id}else auto.count=0;
+     setPixMatches(matches);setPixBankError('');
     setPixSelected(prev=>matches.some(p=>p.id===prev)?prev:matches.length===1?matches[0].id:'');
     if(matches.some(p=>!pixSeen.current.has(p.id))){
      matches.forEach(p=>pixSeen.current.add(p.id));
@@ -303,7 +306,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
       }
      }catch{}
     }
-   }catch(err){if(!stopped){setPixBankError(readableError(err));setPixMatches([]);setPixSelected('')}}
+   }catch(err){if(!stopped){pixAuto.current.count=0;setPixBankError(readableError(err));setPixMatches([]);setPixSelected('')}}
    finally{if(!stopped)timer=window.setTimeout(poll,3000)}
   };
   void poll();
@@ -369,7 +372,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
    if(!fullPix.payload){setError('Não foi possível gerar o código Pix. Confira a chave nas configurações.');return}
    if(!allowBankPix){if(window.confirm('Confirme somente após conferir o recebimento na sua conta.'))void onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}]);return}
     if(!pixSelected||!pixMatches.some(p=>p.id===pixSelected)||!pixStartedAt){setError('Aguarde um Pix compatível ou use a confirmação manual após consultar o banco.');return}
-    setError('');void onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}],undefined,undefined,{paymentId:pixSelected,startedAt:pixStartedAt,amountCents:totalCents,requestId:saleRequestId});return;
+    pixAuto.current.attempted=true;setError('');void onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}],undefined,undefined,{paymentId:pixSelected,startedAt:pixStartedAt,amountCents:totalCents,requestId:saleRequestId});return;
   }
   if(stage==='confirm'&&selected){onConfirm([{method:selected,amount:totalCents/100,tendered_amount:null}]);return}
   if(stage==='account'){
@@ -391,6 +394,14 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
  };
  // A janela Pix precisa receber Enter mesmo se o foco escapar para o caixa.
  // Captura antes dos atalhos do PDV e ignora repetição de tecla pressionada.
+ // Wait for two successful polls with the same sole candidate. Never auto-retry
+ // after a save attempt, or auto-associate a receipt after ambiguity was observed.
+ useEffect(()=>{
+  const auto=pixAuto.current;
+  if(stage!=='pix'||!allowBankPix||busy||externalError||pixBankError||!fullPix.payload||!pixStartedAt||auto.startedAt!==pixStartedAt||auto.blocked||auto.attempted||auto.count<2||pixMatches.length!==1||auto.id!==pixMatches[0].id)return;
+  auto.attempted=true;setError('');
+  void onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}],undefined,undefined,{paymentId:auto.id,startedAt:pixStartedAt,amountCents:totalCents,requestId:saleRequestId,automatic:true});
+ },[stage,allowBankPix,busy,externalError,pixBankError,fullPix.payload,pixStartedAt,pixMatches,totalCents,saleRequestId,onConfirm]);
  const pixConfirmRef=useRef(confirm);
  useEffect(()=>{pixConfirmRef.current=confirm});
  useEffect(()=>{
@@ -453,19 +464,17 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     <p className="counter-pay-hint">Digite 1, 2, 3, 4 ou 5. Cadastre novos clientes na própria tela. Fiados não entram como recebidos.</p>
    </section>}
    {stage==='pix'&&<section className="counter-pay-body counter-pay-pix">
-    <h3>Receber via Pix</h3>
-    <PixCodePanel payload={fullPix.payload} error={fullPix.error} amount={total}
-     verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy} confirmWithEnter/>
-     {fullPix.payload&&<p className="counter-pay-hint">Identificador Pix: <strong>{fullPixTxid}</strong></p>}
-     {allowBankPix&&fullPix.payload&&<div className="counter-credit-preview" role="status">
-       <strong>{pixBankError?'Consulta bancária indisponível':pixMatches.length?'Pix compatível localizado!':'Aguardando recebimento do Pix...'}</strong>
-       {pixBankError?<small>{pixBankError}</small>:pixMatches.length?<small>O banco confirmou o crédito. Confira qual recebimento pertence a esta venda.</small>:<small>Consultando o Mercado Pago automaticamente.</small>}
-       {pixMatches.map(p=><label key={p.id} className="checkbox"><input type="radio" name="bank-pix" checked={pixSelected===p.id} disabled={busy} onChange={()=>{setPixSelected(p.id);setError('')}}/>{cash(p.amountCents/100)} · {new Date(p.approvedAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'America/Fortaleza'})} · ID final {p.id.slice(-6)}</label>)}
-      </div>}
-      <button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy||!fullPix.payload||(allowBankPix&&!pixSelected)}>{busy?'Registrando venda...':allowBankPix?'Associar Pix e finalizar · Enter':'Confirmar Pix recebido · Enter'}</button>
-      {allowBankPix&&<button type="button" className="counter-pay-back" disabled={busy||!fullPix.payload} onClick={()=>{if(window.confirm('Use somente se confirmou o crédito na própria conta. Esta opção não vincula um recebimento bancário à venda. Finalizar manualmente?'))void onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}])}}>Confirmação manual (conferi no banco)</button>}
-   </section>}
-   {stage==='confirm'&&<section className="counter-pay-body counter-pay-ready">
+     <PixCodePanel payload={fullPix.payload} error={fullPix.error} amount={total}
+      verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy} confirmWithEnter/>
+     {allowBankPix&&fullPix.payload&&<div className={'pix-live-status'+(pixMatches.length&&!pixBankError?' pix-live-found':'')} role="status" aria-live="polite">
+      <strong>{busy?'✓ Pix recebido · Finalizando...':pixBankError?'Consulta indisponível':pixNeedsReview||pixMatches.length>1?'Confira o recebimento':pixMatches.length?'✓ Pix localizado':'Aguardando pagamento...'}</strong>
+      {pixBankError?<small>{pixBankError}</small>:pixNeedsReview||pixMatches.length>1?<small>Selecione o Pix correto e pressione Enter.</small>:!busy&&pixMatches.length===1?<small>Validando recebimento.</small>:null}
+      {(pixNeedsReview||pixMatches.length>1||externalError)&&pixMatches.map(p=><label key={p.id} className="checkbox"><input type="radio" name="bank-pix" checked={pixSelected===p.id} disabled={busy} onChange={()=>{setPixSelected(p.id);setError('')}}/>{cash(p.amountCents/100)} · {new Date(p.approvedAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'America/Fortaleza'})} · ID {p.id.slice(-6)}</label>)}
+     </div>}
+     {(!allowBankPix||pixNeedsReview||pixMatches.length>1||externalError)&&<button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy||!fullPix.payload||(allowBankPix&&!pixSelected)}>{busy?'Registrando...':'Confirmar · Enter'}</button>}
+     {allowBankPix&&<button type="button" className="counter-pay-back pix-manual-link" disabled={busy||!fullPix.payload} onClick={()=>{pixAuto.current.blocked=true;setPixNeedsReview(true);if(window.confirm('Use somente se confirmou o crédito na própria conta. Esta opção não vincula um recebimento bancário à venda. Finalizar manualmente?'))void onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}])}}>Confirmação manual</button>}
+    </section>}
+    {stage==='confirm'&&<section className="counter-pay-body counter-pay-ready">
     <h3>{selected?payNames[selected]:''}</h3><p>Pagamento integral de <strong>{cash(total)}</strong></p>
     <p className="counter-pay-hint">Confirme o recebimento antes de registrar a venda.</p>
     <button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy}>{busy?'Salvando...':'Confirmar pagamento · Enter'}</button>
