@@ -51,7 +51,10 @@ const sortedMatchingProducts=(products:Product[],query:string,max:number)=>produ
 
 type Form={customer_id:string;customer_name:string;customer_phone:string;street:string;neighborhood:string;house_number:string;complement:string;note:string;delivery_fee:string;discount:string;payment_method:string;paid:boolean;collect_on_delivery:boolean;delivery_collection_amount:string};
 type Settings={store_name:string;store_subtitle:string;store_phone:string|null;store_address:string|null;receipt_footer:string|null;auto_print:boolean;pix_key:string;pix_receiver:string;pix_city:string;pix_key_type:'auto'|'phone'|'cpf'|'cnpj'|'email'|'random'};
-type CounterDraft={
+type SaleDraft={
+ requestId:string;
+ deliveryPendingProductId:string|null;deliveryQty:string;deliverySaleFormat:SaleFormat;
+ deliveryChoosingFormat:boolean;deliveryChoiceIndex:number;
  form:Form;cart:Line[];editing:Order|null;
  productSearch:string;customerSearch:string;customerChoiceIndex:number;
  counterQty:string;counterUnitPrice:string;counterChoiceIndex:number;counterLastProductId:string|null;
@@ -501,7 +504,8 @@ function App(){
  const deliveryDetailsRef=useRef<HTMLDetailsElement>(null);
  const deliveryFinishRef=useRef<HTMLButtonElement>(null);
  const counterSearchRef=useRef<HTMLInputElement>(null),counterQtyRef=useRef<HTMLInputElement>(null),counterPriceRef=useRef<HTMLInputElement>(null),counterFormatRef=useRef<HTMLDivElement>(null),counterCustomerRef=useRef<HTMLInputElement>(null),counterCustomerDetailsRef=useRef<HTMLDetailsElement>(null);
- const pausedCounterRef=useRef<CounterDraft|null>(null);
+ const pausedSalesRef=useRef<Partial<Record<'balcao'|'delivery',SaleDraft>>>({});
+ useEffect(()=>{pausedSalesRef.current={};setSaleOpen(false);setCart([]);setForm({...initialForm});setEditing(null)},[user?.id]);
  const admin=staff?.role==='admin';
  const selectedCategory=typeof selectedProductCategory==='number'
   ?cats.find(category=>category.id===selectedProductCategory):undefined;
@@ -572,12 +576,7 @@ function App(){
     counterSearchRef.current?.focus();
     return;
    }
-   if(saleOpen){
-    const hasUnsavedChanges=Boolean(editing||cart.length||Object.keys(initialForm).some(key=>form[key as keyof Form]!==initialForm[key as keyof Form]));
-    if(hasUnsavedChanges&&!window.confirm('Descartar alterações desta venda e abrir o PDV Balcão?'))return;
-   }
-   setPage('balcao');
-   resumeCounterOrOpen();
+   navigatePage('balcao');
    return;
   }
   if(e.key==='F2'&&!newProduct&&!newCustomer&&!counterPaymentOpen){
@@ -618,7 +617,8 @@ function App(){
  };
  window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
  },[saleOpen,saleChannel,page,form,cart,editing,staff?.active,busy,newProduct,newCustomer,counterPaymentOpen,counterRemoveOpen,orders,
-     productSearch,customerSearch,customerChoiceIndex,counterQty,counterUnitPrice,counterChoiceIndex,counterLastProductId,counterPendingProductId,counterSaleFormat,counterChoosingFormat]);
+     productSearch,customerSearch,customerChoiceIndex,counterQty,counterUnitPrice,counterChoiceIndex,counterLastProductId,counterPendingProductId,counterSaleFormat,counterChoosingFormat,
+     deliveryPendingProductId,deliveryQty,deliverySaleFormat,deliveryChoosingFormat,deliveryChoiceIndex]);
  useEffect(()=>{if(!saleOpen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[saleOpen]);
  useEffect(()=>{if(!saleOpen||saleChannel!=='balcao')return;setCounterClock(new Date());const timer=window.setInterval(()=>setCounterClock(new Date()),1000);return()=>window.clearInterval(timer)},[saleOpen,saleChannel]);
  useEffect(()=>{
@@ -656,59 +656,94 @@ function App(){
  }
  async function requestAccess(){if(!email.trim()||password.length<8){setNotice('Informe e-mail e senha com pelo menos 8 caracteres.');return}setBusy(true);const {error}=await sb.auth.signUp({email:email.trim(),password});setNotice(error?error.message:'Solicitação criada. Confirme o e-mail, se solicitado; um administrador precisará autorizar o perfil.');setBusy(false)}
  async function logout(){await sb.auth.signOut();setStaff(null);setUser(null);setPage('dashboard')}
- function openSale(channel:'balcao'|'delivery'){setCounterRemoveOpen(false);setSaleChannel(channel);setEditing(null);setForm({...initialForm});setCart([]);setProductSearch('');setCustomerSearch('');setCustomerChoiceIndex(-1);setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setNotice('');setSaleOpen(true)}
+ function resetSale(channel:'balcao'|'delivery'){requestId.current=crypto.randomUUID();setCounterRemoveOpen(false);setSaleChannel(channel);setEditing(null);setForm({...initialForm});setCart([]);setProductSearch('');setCustomerSearch('');setCustomerChoiceIndex(-1);setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setNotice('');setSaleOpen(true)}
+ function hasSaleDraft(){
+  return Boolean(editing||cart.length||productSearch.trim()||customerSearch.trim()||
+   counterPendingProductId||deliveryPendingProductId||
+   Object.keys(initialForm).some(key=>form[key as keyof Form]!==initialForm[key as keyof Form]));
+ }
+ function pauseSale(){
+  if(!saleOpen)return;
+  if(hasSaleDraft()){
+   pausedSalesRef.current[saleChannel]={
+    requestId:requestId.current,form:{...form},cart:[...cart],editing,
+    productSearch,customerSearch,customerChoiceIndex,
+    counterQty,counterUnitPrice,counterChoiceIndex,counterLastProductId,
+    counterPendingProductId,counterSaleFormat,counterChoosingFormat,
+    deliveryPendingProductId,deliveryQty,deliverySaleFormat,deliveryChoosingFormat,deliveryChoiceIndex,
+    customerDetailsOpen:Boolean((saleChannel==='balcao'?counterCustomerDetailsRef.current:deliveryDetailsRef.current)?.open)
+   };
+  }
+  setCounterRemoveOpen(false);setCounterPaymentOpen(false);setSaleOpen(false);
+ }
+ function openSale(channel:'balcao'|'delivery'){
+  if(busy)return;
+  if(saleOpen&&saleChannel===channel)return;
+  if(saleOpen)pauseSale();
+  const draft=pausedSalesRef.current[channel];
+  setPage(channel);resetSale(channel);
+  if(!draft){
+   window.requestAnimationFrame(()=>{if(channel==='balcao')counterSearchRef.current?.focus();else deliveryCustomerRef.current?.focus()});
+   return;
+  }
+  delete pausedSalesRef.current[channel];
+  requestId.current=draft.requestId;
+  setForm(draft.form);setCart(draft.cart);setEditing(draft.editing);
+  setProductSearch(draft.productSearch);setCustomerSearch(draft.customerSearch);setCustomerChoiceIndex(draft.customerChoiceIndex);
+  setCounterQty(draft.counterQty);setCounterUnitPrice(draft.counterUnitPrice);setCounterChoiceIndex(draft.counterChoiceIndex);
+  setCounterLastProductId(draft.counterLastProductId);setCounterPendingProductId(draft.counterPendingProductId);
+  setCounterSaleFormat(draft.counterSaleFormat);setCounterChoosingFormat(draft.counterChoosingFormat);
+  setDeliveryPendingProductId(draft.deliveryPendingProductId);setDeliveryQty(draft.deliveryQty);
+  setDeliverySaleFormat(draft.deliverySaleFormat);setDeliveryChoosingFormat(draft.deliveryChoosingFormat);setDeliveryChoiceIndex(draft.deliveryChoiceIndex);
+  setNotice('Venda retomada. Continue de onde parou.');
+  window.requestAnimationFrame(()=>{
+   if(channel==='balcao'){
+    if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=draft.customerDetailsOpen;
+    if(draft.counterChoosingFormat)counterFormatRef.current?.focus();
+    else if(draft.counterPendingProductId){
+     if(draft.counterUnitPrice)counterPriceRef.current?.focus();else counterQtyRef.current?.focus();
+    }else counterSearchRef.current?.focus();
+   }else{
+    if(deliveryDetailsRef.current)deliveryDetailsRef.current.open=draft.customerDetailsOpen;
+    if(draft.deliveryChoosingFormat)deliveryFormatRef.current?.focus();
+    else if(draft.deliveryPendingProductId)deliveryQtyRef.current?.focus();
+    else if(draft.customerSearch)deliveryCustomerRef.current?.focus();
+    else searchRef.current?.focus();
+   }
+  });
+ }
+ function navigatePage(id:Page){
+  if(busy)return;
+  setMobile(false);setNotice('');
+  if(id==='balcao'||(id==='delivery'&&(pausedSalesRef.current.delivery||(saleOpen&&saleChannel==='delivery')))){
+   openSale(id);return;
+  }
+  if(saleOpen)pauseSale();
+  setPage(id);
+  if(id==='produtos'){setSelectedProductCategory(null);closeCategoryEditor();setShowArchivedProducts(false);setQuery('')}
+ }
  function switchCounterToDelivery(){
   if(busy||!saleOpen||saleChannel!=='balcao')return;
-  pausedCounterRef.current={
-   form:{...form},cart:[...cart],editing,
-   productSearch,customerSearch,customerChoiceIndex,
-   counterQty,counterUnitPrice,counterChoiceIndex,counterLastProductId,
-   counterPendingProductId,counterSaleFormat,counterChoosingFormat,
-   customerDetailsOpen:Boolean(counterCustomerDetailsRef.current?.open)
-  };
-  setPage('delivery');
   openSale('delivery');
- }
- function resumeCounterOrOpen(){
-  if(busy)return;
-  const draft=pausedCounterRef.current;
-  openSale('balcao');
-  if(draft){
-   pausedCounterRef.current=null;
-   setForm(draft.form);
-   setCart(draft.cart);
-   setEditing(draft.editing);
-   setProductSearch(draft.productSearch);
-   setCustomerSearch(draft.customerSearch);
-   setCustomerChoiceIndex(draft.customerChoiceIndex);
-   setCounterQty(draft.counterQty);
-   setCounterUnitPrice(draft.counterUnitPrice);
-   setCounterChoiceIndex(draft.counterChoiceIndex);
-   setCounterLastProductId(draft.counterLastProductId);
-   setCounterPendingProductId(draft.counterPendingProductId);
-   setCounterSaleFormat(draft.counterSaleFormat);
-   setCounterChoosingFormat(draft.counterChoosingFormat);
-   setNotice('Venda de balcão retomada. Continue de onde parou.');
-   window.requestAnimationFrame(()=>{
-    if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=draft.customerDetailsOpen;
-    counterSearchRef.current?.focus();
-   });
-  }else{
-   window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
-  }
  }
  function startFreshCounter(){
   if(busy)return;
-  if((editing||cart.length||form.customer_name.trim()||form.customer_phone.trim()||form.note.trim()||number(form.discount)>0)&&!window.confirm('Descartar a venda atual e iniciar outra venda de balcão?'))return;
-  openSale('balcao');
+  if(hasSaleDraft()&&!window.confirm('Descartar a venda atual e iniciar outra venda de balcão?'))return;
+  delete pausedSalesRef.current.balcao;
+  resetSale('balcao');
  }
  function closeSale(){
-   if(busy)return;
-   const hasUnsavedChanges=Boolean(editing||cart.length||Object.keys(initialForm).some(key=>form[key as keyof Form]!==initialForm[key as keyof Form]));
-   if(hasUnsavedChanges&&!window.confirm('Descartar alterações desta venda?'))return;
-   setCounterRemoveOpen(false);setSaleOpen(false);
+  if(busy)return;
+  const hasDraft=hasSaleDraft();
+  pauseSale();
+  if(hasDraft)setNotice('Venda pausada. Retorne ao PDV para continuar.');
  }
- 
+ function discardSale(){
+  if(busy||!window.confirm('Descartar definitivamente esta venda em andamento?'))return;
+  delete pausedSalesRef.current[saleChannel];
+  resetSale(saleChannel);setSaleOpen(false);setNotice('Venda em andamento descartada.');
+ }
+
  async function receiveCredit(e:FormEvent){
   e.preventDefault();if(creditPaymentBusy||!creditSelectedCustomer)return;
   const amount=paymentCents(creditPaymentAmount);
@@ -741,10 +776,10 @@ function App(){
   }catch(err){showError(err)}
   finally{setCreditItemsLoading(false)}
  }
-async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){setNotice('Venda fiada protegida: confira as compras e recebimentos na aba Fiados.');setPage('fiados');setCreditSelectedCustomer(o.customer_id);return}setLoading(true);try{const {data,error}=await sb.from('order_items').select('*').eq('order_id',o.id);if(error)throw error;
+async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a venda atual antes de editar outro pedido.');return}if(pausedSalesRef.current[o.channel]){setNotice('Existe uma venda em andamento neste PDV. Retome e finalize ou descarte antes de editar outra.');return}if(creditBalances.some(x=>x.order_id===o.id)){setNotice('Venda fiada protegida: confira as compras e recebimentos na aba Fiados.');setPage('fiados');setCreditSelectedCustomer(o.customer_id);return}setLoading(true);try{const {data,error}=await sb.from('order_items').select('*').eq('order_id',o.id);if(error)throw error;
   const lines:Line[]=[];for(const item of data||[]){const p=products.find(v=>v.id===item.product_id);if(p)lines.push({product:p,quantity:Number(item.quantity),unit_price:Number(item.unit_price),sale_format:item.sale_format==='fardo'?'fardo':'unidade',units_per_fardo:Number(item.units_per_fardo||1)})}
   if(lines.length!==(data||[]).length)throw Error('Produto de algum item não está disponível no cadastro.');
-  setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
+  requestId.current=crypto.randomUUID();setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
  }catch(err){showError(err)}finally{setLoading(false)}}
  function addProduct(p:Product,format:SaleFormat='unidade',quantity=1){
   if(format==='fardo'&&!p.fardo_enabled){setDeliveryError('Este produto não está cadastrado para venda em fardos.');return}
@@ -892,12 +927,13 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
       ?await sb.rpc('save_balcao_checkout',{...args,p_payments:payPayload})
       :await sb.rpc('save_order',args);
    if(error)throw error;
+   delete pausedSalesRef.current[saleChannel];
    requestId.current=crypto.randomUUID();
    if(saleChannel==='balcao'){
     // Mantém o operador na tela de frente de caixa e prepara imediatamente a próxima venda.
     // Só reinicia depois que o banco confirma a gravação; erros preservam o carrinho.
     setPage('balcao');
-    openSale('balcao');
+    resetSale('balcao');
     if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=false;
     setNotice('Venda concluída. Pronto para a próxima venda.');
    }else{
@@ -1190,7 +1226,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   {notice&&<p className="notice" role="status">{notice}</p>}<small>Acesso exclusivo a usuários autorizados. Não há cadastro público.</small>
  </form></main>;
  if(!staff?.active)return <main className="auth-shell"><section className="card login"><div className="login-logo">G</div><h2>Cadastro aguardando autorização</h2><p>Seu login existe, mas seu perfil ainda não foi habilitado como operador ou administrador do GELADÃO.</p><p>Peça ao administrador que vincule seu usuário no painel seguro do Supabase.</p><div className="actions"><button className="primary" onClick={()=>void loadStaff(user.id)}>Verificar autorização</button><button className="outline" onClick={()=>void logout()}>Sair</button></div></section></main>;
- return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>{setPage(id);setMobile(false);setNotice('');if(id==='produtos'){setSelectedProductCategory(null);closeCategoryEditor();setShowArchivedProducts(false);setQuery('')}if(id==='balcao')resumeCounterOrOpen()}}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
+ return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>navigatePage(id)}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
  {mobile&&<button type="button" className="mobile-drawer-backdrop" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
  <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
@@ -1201,7 +1237,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
    filtered.filter(o=>o.payment_status==='pending'&&!creditOrderIds.has(o.id)).reduce((sum,o)=>sum+Number(o.total),0)
    +creditBalances.filter(c=>filtered.some(o=>o.id===c.order_id)).reduce((sum,c)=>sum+Number(c.balance),0)
   )}</p><p>Fiados em aberto (geral): <b>{cash(creditTotalDue)}</b></p><small>Lucro dos produtos = itens vendidos − custo − descontos. Taxa de entrega não entra nesse lucro.</small></section></div><section className="card chart"><h3>Faturamento nos últimos 6 meses</h3><div className="monthbars">{monthly.map(m=><div key={m.key} className="monthitem" title={cash(m.value)}><small>{cash(m.value)}</small><div className="monthtrack"><span style={{height:String(Math.max(m.value>0?8:2,Math.round(140*m.value/monthlyMax)))+'px'}}/></div><b>{m.label}</b></div>)}</div></section></>}
- {page==='delivery'&&<><div className="toolbar"><div><h2>Fluxo de pedidos</h2><p>Avance cada pedido com um clique</p></div><button className="primary" onClick={()=>openSale('delivery')}>+ Nova venda · F2</button></div><div className="mobile-delivery-tabs" role="tablist" aria-label="Etapas dos pedidos">
+ {page==='delivery'&&<><div className="toolbar"><div><h2>Fluxo de pedidos</h2><p>Avance cada pedido com um clique</p></div><button className="primary" onClick={()=>openSale('delivery')}>{pausedSalesRef.current.delivery?'Retomar venda · F2':'+ Nova venda · F2'}</button></div><div className="mobile-delivery-tabs" role="tablist" aria-label="Etapas dos pedidos">
  {([['pedidos','Pedidos'],['aguardando_pagamento','A receber'],['entregues','Entregues']] as const).map(([stage,label])=>
   <button type="button" role="tab" aria-selected={deliveryMobileStage===stage} key={stage}
    className={deliveryMobileStage===stage?'selected':''} onClick={()=>setDeliveryMobileStage(stage)}>
@@ -1220,7 +1256,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   const i=stages.indexOf(deliveryMobileStage);
   setDeliveryMobileStage(stages[Math.max(0,Math.min(stages.length-1,i+(delta<0?1:-1)))]);
  }}>{(['pedidos','aguardando_pagamento','entregues'] as const).map(s=><section className={'lane'+(deliveryMobileStage===s?' mobile-current':'')} data-stage={s} key={s}><h3>{s==='pedidos'?'Pedidos':s==='entregues'?'Entregues':'Aguardando pagamento'} <span>{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===s).length}</span></h3>{!activeOrders.some(o=>o.channel==='delivery'&&o.stage===s)&&<div className="lane-empty"><span className="lane-empty-icon" aria-hidden="true">{s==='pedidos'?'▤':s==='entregues'?'✓':'◷'}</span><strong>{s==='pedidos'?'Tudo organizado por aqui':s==='entregues'?'Nenhuma entrega concluída':'Nenhum pagamento pendente'}</strong><p>{s==='pedidos'?'Os novos pedidos aparecerão nesta coluna.':s==='entregues'?'Os pedidos entregues e pagos aparecerão aqui.':'Pedidos entregues que ainda precisam ser recebidos aparecerão aqui.'}</p>{s==='pedidos'&&<button type="button" className="outline" onClick={()=>openSale('delivery')}>+ Criar pedido</button>}</div>}{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===s).map(o=><article className="card order" key={o.id}><div className="orderhead"><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><h3>{o.customer_name||'Cliente não identificado'}</h3><strong>{cash(Number(o.total))}</strong><span className={'payment-pill '+(o.payment_status==='paid'?'is-paid':'is-pending')}>{o.payment_status==='paid'?'✓ Pago':o.collect_on_delivery?'◷ Receber na entrega':'◷ A receber'} · {paymentLabels[o.payment_method]}</span>{o.collect_on_delivery&&o.payment_status==='pending'&&<small className="delivery-card-collection">Valor previsto na entrega: {cash(o.delivery_collection_amount==null?Number(o.total):Number(o.delivery_collection_amount))}</small>}<div className="actions"><button onClick={()=>print(o)}>⎙ Imprimir</button><button onClick={()=>void editSale(o)}>✎ Editar</button>{s!=='entregues'&&<button className="actionnext" onClick={()=>void advance(o)}>{s==='pedidos'?'Marcar entregue':'Confirmar pagamento'} →</button>}{s!=='pedidos'&&<button type="button" className="actionback" title="Devolver este pedido à coluna Pedidos sem alterar o pagamento" onClick={()=>void returnToOrders(o)}>↶ Voltar para Pedidos</button>}</div></article>)}</section>)}</div></>}
- {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>+ Nova venda de balcão</button></div><section className="card"><h3>Últimas vendas</h3>{activeOrders.filter(o=>o.channel==='balcao').slice(0,30).map(o=><div className="line-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><strong>{cash(Number(o.total))}</strong><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!activeOrders.some(o=>o.channel==='balcao')&&<p>Nenhuma venda registrada.</p>}</section></>}
+ {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card"><h3>Últimas vendas</h3>{activeOrders.filter(o=>o.channel==='balcao').slice(0,30).map(o=><div className="line-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><strong>{cash(Number(o.total))}</strong><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!activeOrders.some(o=>o.channel==='balcao')&&<p>Nenhuma venda registrada.</p>}</section></>}
  
  {page==='fiados'&&<div className="credit-page">
   <div className="credit-heading"><div><h2>Fiados · Contas de clientes</h2><p>Acompanhe compras, saldos devedores e recebimentos registrados.</p></div>
@@ -1523,7 +1559,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
  <nav className="mobile-bottom-nav" aria-label="Navegação principal no celular">
   {([['dashboard','Início','▦'],['balcao','Balcão','▤'],['delivery','Delivery','▥'],['fiados','Fiados','▧']] as [Page,string,string][]).map(([id,label,symbol])=>
    <button type="button" key={id} className={page===id?'current':''} aria-current={page===id?'page':undefined}
-    onClick={()=>{setMobile(false);setPage(id);setNotice('');if(id==='balcao')resumeCounterOrOpen()}}>
+    onClick={()=>navigatePage(id)}>
     <span aria-hidden="true">{symbol}</span><small>{label}</small>
    </button>)}
   <button type="button" className={mobile||!(['dashboard','balcao','delivery','fiados'] as Page[]).includes(page)?'current':''}
@@ -1539,7 +1575,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
     
     <div className="counter-windowbar">
      <span aria-hidden="true">▣</span><b>GELADÃO</b><span>– PDV (Frente de Caixa)</span>
-     <button type="button" onClick={closeSale} title="Fechar (Esc)" aria-label="Fechar a tela do caixa">×</button>
+     <button type="button" onClick={closeSale} title="Pausar venda (Esc)" aria-label="Pausar venda e voltar ao sistema">×</button>
     </div>
     <header className="counter-topbar">
      <div className="counter-brand"><strong>GELADÃO</strong><i aria-hidden="true"/></div>
@@ -1679,7 +1715,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
      <button type="button" disabled={!cart.length} onClick={openCounterRemoval}><kbd>F5</kbd> Escolher item para excluir</button>
      <button type="button" onClick={()=>{if(!cart.length){setNotice('Adicione um produto primeiro.');return}setCounterPaymentError('');setCounterPaymentOpen(true);window.requestAnimationFrame(()=>document.getElementById('counter-discount')?.focus())}}><kbd>F6</kbd> Desconto</button>
      <button type="button" disabled={!counterLastOrder} onClick={()=>{if(counterLastOrder)print(counterLastOrder)}}><kbd>F7</kbd> Reimprimir</button>
-     <button type="button" onClick={closeSale}><kbd>Esc</kbd> Sair</button>
+     <button type="button" onClick={closeSale}><kbd>Esc</kbd> Pausar</button>
     </footer>
    </form>
   </section>
@@ -1691,9 +1727,9 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
    <div>
     <small className="delivery-operator-name">GELADÃO · FRENTE DE DELIVERY</small>
     <h2>{editing?'Editar pedido #'+editing.order_number:'Nova venda Delivery'}</h2>
-    <p>Enter avança · F4 produtos · F5 remove último · F6 endereço · F8 pagamento · Ctrl+Enter salva · Esc sai</p>
+    <p>Enter avança · F4 produtos · F5 remove último · F6 endereço · F8 pagamento · Ctrl+Enter salva · Esc pausa</p>
    </div>
-   <button type="button" className="outline" onClick={closeSale} title="Fechar (Esc)">Fechar <span aria-hidden="true">×</span></button>
+   <div className="actions"><button type="button" className="outline" onClick={discardSale} disabled={busy}>Descartar</button><button type="button" className="outline" onClick={closeSale} title="Pausar venda (Esc)">Pausar <span aria-hidden="true">×</span></button></div>
   </div>
   <div className="mobile-delivery-quick-total">
    <span>Total da venda <strong>{cash(total)}</strong></span>
