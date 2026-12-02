@@ -62,16 +62,23 @@ export default {
    const headers={Authorization:'Bearer '+env.MERCADO_PAGO_ACCESS_TOKEN};
    const me=await getJson(MP+'/users/me',{headers},'Não foi possível consultar a conta Mercado Pago.');
    if(!me.id)throw new ApiError(502,'Conta Mercado Pago não identificada.');
-   if(url.pathname==='/api/pix/search'){
+   const searchMatches=async()=>{
     const params=new URLSearchParams({sort:'date_created',criteria:'desc',range:'date_created',begin_date:new Date(q.startedAt).toISOString(),end_date:new Date().toISOString(),limit:'100'});
     const result=await getJson(MP+'/v1/payments/search?'+params,{headers},'Consulta bancária indisponível.');
     if(!Array.isArray(result.results))throw new ApiError(502,'Resposta bancária inválida.');
     if(Number(result.paging?.total)>result.results.length)throw new ApiError(409,'Muitos recebimentos no intervalo. Confira manualmente.');
     const matches=result.results.map(p=>candidate(p,q,me.id)).filter(Boolean);
     const used=matches.length?await rpc('pix_used_ids',{p_ids:matches.map(p=>p.id)},auth):[];
-    return json({matches:matches.filter(p=>!used.includes(p.id))});
-   }
+    return matches.filter(p=>!used.includes(p.id));
+   };
+   if(url.pathname==='/api/pix/search')return json({matches:await searchMatches()});
    if(!paymentId.test(String(data.paymentId))||!data.sale||typeof data.sale!=='object'||data.sale.request_id!==q.requestId||data.sale.channel!=='balcao'||data.sale.payment_method!=='pix'||data.sale.paid!==true)throw new ApiError(400,'Venda ou pagamento inválido.');
+   // Automatic association is permitted only for one still-unused matching receipt.
+   // Manual selection remains available for ambiguous receipts.
+   if(data.automatic===true){
+    const matches=await searchMatches();
+    if(matches.length!==1||matches[0].id!==String(data.paymentId))throw new ApiError(409,'Recebimento deixou de ser único. Confira o Pix e confirme manualmente.');
+   }
    const payment=await getJson(MP+'/v1/payments/'+encodeURIComponent(data.paymentId),{headers},'Não foi possível reconfirmar o pagamento.');
    const verified=candidate(payment,q,me.id);
    if(!verified||verified.id!==String(data.paymentId))throw new ApiError(409,'Pix não confirmado ou incompatível com esta venda.');
