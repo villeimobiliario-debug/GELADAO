@@ -596,9 +596,23 @@ function App(){
    if(e.key==='F7'){e.preventDefault();const last=orders.find(o=>o.channel==='balcao'&&o.status==='active');if(last)print(last);return}
    if(e.key==='End'||e.key==='F8'){e.preventDefault();if(!cart.length){setNotice('Adicione ao menos um produto antes de pagar.');return}setCounterPaymentError('');setCounterPaymentOpen(true);return}
   }else{
-   if(e.key==='F4'){e.preventDefault();searchRef.current?.focus();return}
-   if(e.key==='F6'){e.preventDefault();document.getElementById('delivery-street')?.focus();return}
-   if(e.key==='F8'){e.preventDefault();document.getElementById('payment-method')?.focus();return}
+   if(e.key==='F4'){
+    e.preventDefault();setDeliveryPendingProductId(null);setDeliveryChoosingFormat(false);
+    setProductSearch('');searchRef.current?.focus();return;
+   }
+   if(e.key==='F5'){
+    e.preventDefault();
+    if(!cart.length){setDeliveryError('Não há produtos para remover.');return}
+    setCart(lines=>lines.slice(0,-1));setDeliveryError('Último item removido do resumo.');
+    searchRef.current?.focus();return;
+   }
+   if(e.key==='F6'){
+    e.preventDefault();
+    if(deliveryDetailsRef.current)deliveryDetailsRef.current.open=true;
+    window.requestAnimationFrame(()=>document.getElementById('delivery-street')?.focus());
+    return;
+   }
+   if(e.key==='F8'){e.preventDefault();deliveryPaymentRef.current?.focus();return}
   }
   if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();void saveSale()}
  };
