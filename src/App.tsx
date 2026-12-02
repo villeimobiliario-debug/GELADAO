@@ -1780,6 +1780,8 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
        {deliveryChoosingFormat&&deliveryPendingProduct.fardo_enabled&&<div className="delivery-format-choices"
         ref={deliveryFormatRef} tabIndex={0} role="group" aria-label="Escolha unidade ou fardo"
         onKeyDown={e=>{
+         // Quando o foco está em um botão filho, seu Enter usa onClick normalmente.
+         if(e.target!==e.currentTarget)return;
          if(e.key==='1'||e.key==='2'||e.key==='Enter'){
           e.preventDefault();e.stopPropagation();
           chooseDeliveryFormat(e.key==='2'?'fardo':'unidade');
