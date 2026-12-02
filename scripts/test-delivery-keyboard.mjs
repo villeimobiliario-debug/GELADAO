@@ -45,7 +45,7 @@ test('sem carrinho duplicado e mantendo campos antigos de endereço/pagamento',(
 });
 test('o layout é isolado no delivery e responsivo',()=>{
  assert.match(css,/\.delivery-overlay \.delivery-workspace/);
- assert.match(css,/\.delivery-overlay \.delivery-salegrid/);
- assert.match(css,/\.delivery-overlay \.delivery-order-summary/);
+ assert.match(css,/\.delivery-overlay \.delivery-workspace \.delivery-salegrid/);
+ assert.match(css,/\.delivery-overlay \.delivery-workspace \.delivery-order-summary/);
  assert.match(css,/@media\(max-width:720px\)\{[\s\S]*?\.delivery-overlay \.delivery-dialoghead/);
 });
