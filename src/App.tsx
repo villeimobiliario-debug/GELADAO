@@ -470,6 +470,12 @@ function App(){
  const [selectedOrderIds,setSelectedOrderIds]=useState<string[]>([]);
  const [excludingOrders,setExcludingOrders]=useState(false);
  const [saleOpen,setSaleOpen]=useState(false),[saleChannel,setSaleChannel]=useState<'balcao'|'delivery'>('delivery'),[editing,setEditing]=useState<Order|null>(null);
+ const [deliveryPendingProductId,setDeliveryPendingProductId]=useState<string|null>(null);
+ const [deliveryQty,setDeliveryQty]=useState('1');
+ const [deliverySaleFormat,setDeliverySaleFormat]=useState<SaleFormat>('unidade');
+ const [deliveryChoosingFormat,setDeliveryChoosingFormat]=useState(false);
+ const [deliveryChoiceIndex,setDeliveryChoiceIndex]=useState(-1);
+ const [deliveryError,setDeliveryError]=useState('');
  const [counterSaleFormat,setCounterSaleFormat]=useState<SaleFormat>('unidade'),[counterChoosingFormat,setCounterChoosingFormat]=useState(false);
  const [counterRemoveOpen,setCounterRemoveOpen]=useState(false);
  const [counterQty,setCounterQty]=useState('1'),[counterUnitPrice,setCounterUnitPrice]=useState(''),[counterPaymentError,setCounterPaymentError]=useState(''),[counterError,setCounterError]=useState(''),[counterChoiceIndex,setCounterChoiceIndex]=useState(-1),[counterLastProductId,setCounterLastProductId]=useState<string|null>(null),[counterPendingProductId,setCounterPendingProductId]=useState<string|null>(null),[counterPaymentOpen,setCounterPaymentOpen]=useState(false),[counterClock,setCounterClock]=useState(()=>new Date());
@@ -488,6 +494,12 @@ function App(){
  const [custForm,setCustForm]=useState({name:'',phone:'',street:'',neighborhood:'',house_number:'',complement:''});
  const [catName,setCatName]=useState(''),[catIcon,setCatIcon]=useState('📦');
  const searchRef=useRef<HTMLInputElement>(null);
+ const deliveryCustomerRef=useRef<HTMLInputElement>(null);
+ const deliveryQtyRef=useRef<HTMLInputElement>(null);
+ const deliveryFormatRef=useRef<HTMLDivElement>(null);
+ const deliveryPaymentRef=useRef<HTMLSelectElement>(null);
+ const deliveryDetailsRef=useRef<HTMLDetailsElement>(null);
+ const deliveryFinishRef=useRef<HTMLButtonElement>(null);
  const counterSearchRef=useRef<HTMLInputElement>(null),counterQtyRef=useRef<HTMLInputElement>(null),counterPriceRef=useRef<HTMLInputElement>(null),counterFormatRef=useRef<HTMLDivElement>(null),counterCustomerRef=useRef<HTMLInputElement>(null),counterCustomerDetailsRef=useRef<HTMLDetailsElement>(null);
  const pausedCounterRef=useRef<CounterDraft|null>(null);
  const admin=staff?.role==='admin';
@@ -584,9 +596,23 @@ function App(){
    if(e.key==='F7'){e.preventDefault();const last=orders.find(o=>o.channel==='balcao'&&o.status==='active');if(last)print(last);return}
    if(e.key==='End'||e.key==='F8'){e.preventDefault();if(!cart.length){setNotice('Adicione ao menos um produto antes de pagar.');return}setCounterPaymentError('');setCounterPaymentOpen(true);return}
   }else{
-   if(e.key==='F4'){e.preventDefault();searchRef.current?.focus();return}
-   if(e.key==='F6'){e.preventDefault();document.getElementById('delivery-street')?.focus();return}
-   if(e.key==='F8'){e.preventDefault();document.getElementById('payment-method')?.focus();return}
+   if(e.key==='F4'){
+    e.preventDefault();setDeliveryPendingProductId(null);setDeliveryChoosingFormat(false);
+    setProductSearch('');searchRef.current?.focus();return;
+   }
+   if(e.key==='F5'){
+    e.preventDefault();
+    if(!cart.length){setDeliveryError('Não há produtos para remover.');return}
+    setCart(lines=>lines.slice(0,-1));setDeliveryError('Último item removido do resumo.');
+    searchRef.current?.focus();return;
+   }
+   if(e.key==='F6'){
+    e.preventDefault();
+    if(deliveryDetailsRef.current)deliveryDetailsRef.current.open=true;
+    window.requestAnimationFrame(()=>document.getElementById('delivery-street')?.focus());
+    return;
+   }
+   if(e.key==='F8'){e.preventDefault();deliveryPaymentRef.current?.focus();return}
   }
   if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();void saveSale()}
  };
@@ -630,7 +656,7 @@ function App(){
  }
  async function requestAccess(){if(!email.trim()||password.length<8){setNotice('Informe e-mail e senha com pelo menos 8 caracteres.');return}setBusy(true);const {error}=await sb.auth.signUp({email:email.trim(),password});setNotice(error?error.message:'Solicitação criada. Confirme o e-mail, se solicitado; um administrador precisará autorizar o perfil.');setBusy(false)}
  async function logout(){await sb.auth.signOut();setStaff(null);setUser(null);setPage('dashboard')}
- function openSale(channel:'balcao'|'delivery'){setCounterRemoveOpen(false);setSaleChannel(channel);setEditing(null);setForm({...initialForm});setCart([]);setProductSearch('');setCustomerSearch('');setCustomerChoiceIndex(-1);setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setNotice('');setSaleOpen(true)}
+ function openSale(channel:'balcao'|'delivery'){setCounterRemoveOpen(false);setSaleChannel(channel);setEditing(null);setForm({...initialForm});setCart([]);setProductSearch('');setCustomerSearch('');setCustomerChoiceIndex(-1);setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setNotice('');setSaleOpen(true)}
  function switchCounterToDelivery(){
   if(busy||!saleOpen||saleChannel!=='balcao')return;
   pausedCounterRef.current={
@@ -718,15 +744,44 @@ function App(){
 async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){setNotice('Venda fiada protegida: confira as compras e recebimentos na aba Fiados.');setPage('fiados');setCreditSelectedCustomer(o.customer_id);return}setLoading(true);try{const {data,error}=await sb.from('order_items').select('*').eq('order_id',o.id);if(error)throw error;
   const lines:Line[]=[];for(const item of data||[]){const p=products.find(v=>v.id===item.product_id);if(p)lines.push({product:p,quantity:Number(item.quantity),unit_price:Number(item.unit_price),sale_format:item.sale_format==='fardo'?'fardo':'unidade',units_per_fardo:Number(item.units_per_fardo||1)})}
   if(lines.length!==(data||[]).length)throw Error('Produto de algum item não está disponível no cadastro.');
-  setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
+  setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
  }catch(err){showError(err)}finally{setLoading(false)}}
- function addProduct(p:Product,format:SaleFormat='unidade'){
-  if(format==='fardo'&&!p.fardo_enabled){setNotice('Produto não configurado para venda de fardos.');return}
+ function addProduct(p:Product,format:SaleFormat='unidade',quantity=1){
+  if(format==='fardo'&&!p.fardo_enabled){setDeliveryError('Este produto não está cadastrado para venda em fardos.');return}
+  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>100000){setDeliveryError('Informe uma quantidade inteira entre 1 e 100.000.');return}
   setCart(lines=>{
    const existing=lines.find(x=>x.product.id===p.id&&x.sale_format===format);
-   return existing?lines.map(x=>x.product.id===p.id&&x.sale_format===format?{...x,quantity:x.quantity+1}:x):
-    [...lines,{product:p,quantity:1,unit_price:priceFor(p,format),sale_format:format,units_per_fardo:format==='fardo'?p.units_per_fardo:1}]
-  });setProductSearch('');searchRef.current?.focus()
+   return existing?lines.map(x=>x.product.id===p.id&&x.sale_format===format?{...x,quantity:x.quantity+quantity}:x):
+    [...lines,{product:p,quantity,unit_price:priceFor(p,format),sale_format:format,units_per_fardo:format==='fardo'?p.units_per_fardo:1}]
+  });
+  setProductSearch('');setDeliveryPendingProductId(null);setDeliveryQty('1');
+  setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');
+  window.requestAnimationFrame(()=>searchRef.current?.focus());
+ }
+ function prepareDeliveryProduct(p:Product,format?:SaleFormat){
+  setDeliveryPendingProductId(p.id);setDeliveryQty('1');setDeliveryChoiceIndex(-1);
+  setDeliverySaleFormat(format||'unidade');
+  setDeliveryChoosingFormat(Boolean(p.fardo_enabled&&!format));
+  setDeliveryError('');setNotice('');
+  window.requestAnimationFrame(()=>p.fardo_enabled&&!format?deliveryFormatRef.current?.focus():deliveryQtyRef.current?.focus());
+ }
+ function chooseDeliveryFormat(format:SaleFormat){
+  setDeliverySaleFormat(format);setDeliveryChoosingFormat(false);setDeliveryError('');
+  window.requestAnimationFrame(()=>deliveryQtyRef.current?.focus());
+ }
+ function confirmDeliveryQuantity(){
+  const product=products.find(p=>p.id===deliveryPendingProductId&&p.active);
+  if(!product){setDeliveryError('Selecione um produto para continuar.');searchRef.current?.focus();return}
+  const qty=Number(deliveryQty);
+  if(!/^\d{1,6}$/.test(deliveryQty.trim())||!Number.isSafeInteger(qty)||qty<1||qty>100000){
+   setDeliveryError('Quantidade inválida. Digite um número inteiro de 1 a 100.000.');
+   deliveryQtyRef.current?.focus();return;
+  }
+  addProduct(product,deliverySaleFormat,qty);
+ }
+ function nextDeliveryPayment(){
+  if(!cart.length){setDeliveryError('Adicione pelo menos um produto antes de finalizar.');searchRef.current?.focus();return}
+  setDeliveryError('');window.requestAnimationFrame(()=>document.getElementById('delivery-fee')?.focus());
  }
  function changeQty(id:string,qty:number,format:SaleFormat='unidade'){
   setCart(lines=>lines.map(x=>x.product.id===id&&x.sale_format===format?{...x,quantity:qty}:x).filter(x=>x.quantity>0))
@@ -1057,6 +1112,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
  const monthlyMax=Math.max(1,...monthly.map(x=>x.value));
  const normalizedQuery=searchText(productSearch);
  const matched=normalizedQuery?sortedMatchingProducts(products,normalizedQuery,9):products.filter(p=>p.active).slice(0,9);
+ const deliveryPendingProduct=deliveryPendingProductId?products.find(p=>p.id===deliveryPendingProductId&&p.active):undefined;
  const counterQuery=normalizedQuery;
  const counterMatches=counterQuery?sortedMatchingProducts(products,counterQuery,8):[];
  const counterSelected=counterChoiceIndex>=0?counterMatches[counterChoiceIndex]:counterMatches.find(p=>p.barcode===productSearch.trim()||p.fardo_barcode===productSearch.trim()||p.sku===productSearch.trim())||counterMatches[0];
@@ -1077,9 +1133,44 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
  }).slice(0,12):[];
  const selectSaleCustomer=(c:Customer)=>{
   setForm(prev=>({...newForm(c),delivery_fee:prev.delivery_fee,discount:prev.discount,payment_method:prev.payment_method,paid:prev.paid,note:prev.note}));
-  setCustomerSearch('');setCustomerChoiceIndex(-1);
+  setCustomerSearch('');setCustomerChoiceIndex(-1);setDeliveryError('');
+  window.requestAnimationFrame(()=>searchRef.current?.focus());
  };
- const advanceField=(e:ReactKey<HTMLFormElement>)=>{if(e.key!=='Enter'||e.ctrlKey)return;const target=e.target as HTMLElement;if(target.tagName==='TEXTAREA'||target.tagName==='BUTTON')return;if(target.id==='product-search'){e.preventDefault();if(matched[0])addProduct(matched[0],matched[0].fardo_enabled&&matched[0].fardo_barcode===productSearch.trim()?'fardo':'unidade');return}e.preventDefault();const all=[...e.currentTarget.querySelectorAll<HTMLElement>('[data-nav]')].filter(n=>!n.hasAttribute('disabled'));const i=all.indexOf(target);all[i+(e.shiftKey?-1:1)]?.focus()};
+ const enterDeliveryCustomer=()=>{
+  const choice=customerMatches[customerChoiceIndex>=0?customerChoiceIndex:0];
+  if(choice){selectSaleCustomer(choice);return}
+  const value=customerSearch.trim();
+  if(value){
+   const digits=value.replace(/\D/g,'');
+   if(/^\d{2}$/.test(value)){
+    setDeliveryError('Nenhum cliente com esse final de telefone. Informe o nome ou o telefone completo.');
+    return;
+   }
+   if(digits.length>=8&&digits.length<=15&&digits.length===value.replace(/[\s()+-]/g,'').length){
+    updateForm('customer_phone',value);
+   }else{
+    updateForm('customer_name',value);
+   }
+   setCustomerSearch('');
+  }
+  setDeliveryError('');
+  window.requestAnimationFrame(()=>searchRef.current?.focus());
+ };
+ const advanceField=(e:ReactKey<HTMLFormElement>)=>{
+  if(e.key!=='Enter'||e.ctrlKey)return;
+  const target=e.target as HTMLElement;
+  if(target.tagName==='TEXTAREA'||target.tagName==='BUTTON'||target.tagName==='SUMMARY')return;
+  if(target instanceof HTMLInputElement&&target.type==='checkbox')return;
+  if(target.closest('#delivery-order-summary')){e.preventDefault();searchRef.current?.focus();return}
+  if(['delivery-customer-search','product-search','delivery-qty'].includes(target.id))return;
+  e.preventDefault();
+  const visible=[...e.currentTarget.querySelectorAll<HTMLElement>('[data-nav]')]
+   .filter(el=>!el.hasAttribute('disabled')&&!el.closest('details:not([open])')&&el.getClientRects().length>0);
+  const index=visible.indexOf(target);
+  const next=visible[index+(e.shiftKey?-1:1)];
+  if(next)next.focus();
+  else deliveryFinishRef.current?.focus();
+ };
  if(!authReady)return <div className="auth-shell">Carregando GELADÃO...</div>;
  if(authMode==='recovery')return <main className="auth-shell"><form className="card login" onSubmit={saveRecoveredPassword}>
   <div className="login-logo">G</div><h1>Criar nova senha</h1><p>Escolha uma nova senha para sua conta do GELADÃO.</p>
@@ -1594,65 +1685,196 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   </section>
  </div>}
 
- {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay"><div className="dialog card sale-workspace" role="dialog" aria-modal="true" aria-label={editing?"Editar venda":"Nova venda"}><div className="dialoghead"><div><h2>{editing?'Editar venda #'+editing.order_number:'Nova venda '+(saleChannel==='delivery'?'Delivery':'Balcão')}</h2><p>F1 volta ao Balcão · F2 abre nova venda · Esc fecha · Enter avança · F4 produtos · F6 endereço · F8 pagamento · Ctrl+Enter salva</p></div><button type="button" className="outline" onClick={closeSale} title="Fechar venda (Esc)">Fechar · Esc ×</button></div><div className="mobile-delivery-quick-total">
- <span>Total da venda <strong>{cash(total)}</strong></span>
- <button type="button" onClick={()=>document.getElementById('delivery-order-summary')?.scrollIntoView({behavior:'smooth',block:'start'})}>Ver resumo e finalizar</button>
- </div><form onKeyDown={advanceField} onSubmit={e=>{e.preventDefault();void saveSale()}}>
- <div className="salegrid"><div className="formleft"><h3>Cliente <small>(opcional)</small></h3>
- <input autoFocus value={customerSearch}
- onKeyDown={e=>{
-  if(e.key==='ArrowDown'&&customerMatches.length){
-   e.preventDefault();setCustomerChoiceIndex(i=>Math.min(i+1,customerMatches.length-1));return;
-  }
-  if(e.key==='ArrowUp'&&customerMatches.length){
-   e.preventDefault();setCustomerChoiceIndex(i=>Math.max(i-1,0));return;
-  }
-  if(e.key==='Enter'){
-   e.preventDefault();e.stopPropagation();
-   const c=customerChoiceIndex>=0?customerMatches[customerChoiceIndex]:customerMatches.length===1?customerMatches[0]:undefined;
-   if(c){selectSaleCustomer(c)}
-   else if(!customerMatches.length)document.querySelector<HTMLElement>('[data-nav]')?.focus();
-  }
- }}
- onChange={e=>{setCustomerSearch(e.target.value);setCustomerChoiceIndex(-1)}}
- placeholder="Nome, telefone ou os 2 últimos dígitos do celular" autoComplete="off"/>
- {customerSearch&&<div className="suggestions sale-customer-results">
-  {customerMatches.map((c,i)=><button type="button" key={c.id}
-   className={customerChoiceIndex===i?'sale-customer-active':''}
-   onClick={()=>selectSaleCustomer(c)}>
-   {c.name||'Cliente sem nome'} · {c.phone||'Sem telefone'}
-  </button>)}
-  {!customerMatches.length&&<small className="sale-search-hint">Nenhum cliente encontrado. Continue pelos campos abaixo para cadastrar.</small>}
-  {customerMatches.length>1&&<small className="sale-search-hint">Encontrados {customerMatches.length} clientes. Clique no correto ou use ↓/↑ e Enter para selecionar.</small>}
- </div>}<div className="fieldgrid"><label>Nome<input data-nav value={form.customer_name} onChange={e=>updateForm('customer_name',e.target.value)}/></label><label>Telefone<input data-nav value={form.customer_phone} onChange={e=>updateForm('customer_phone',e.target.value)}/></label></div>
- {saleChannel==='delivery'&&<><h3>Endereço <small>(todos os campos opcionais)</small></h3><div className="fieldgrid">{([['street','Rua'],['neighborhood','Bairro'],['house_number','Número'],['complement','Complemento']] as const).map(([k,label])=><label key={k}>{label}<input data-nav id={k==='street'?'delivery-street':undefined} value={form[k]} onChange={e=>updateForm(k,e.target.value)}/></label>)}</div></>}
- <h3>Produtos</h3><input ref={searchRef} id="product-search" data-nav placeholder="Buscar produto / código de barras e Enter para adicionar" value={productSearch} onChange={e=>setProductSearch(e.target.value)}/>{productSearch&&<div className="suggestions">{matched.map(p=><div key={p.id} className="delivery-product-options">
-     <span>{p.name}</span><button type="button" onClick={()=>addProduct(p,'unidade')}>Unidade · {cash(Number(p.sale_price))}</button>
-     {p.fardo_enabled&&<button type="button" onClick={()=>addProduct(p,'fardo')}>Fardo ({p.units_per_fardo} un.) · {cash(Number(p.fardo_sale_price))}</button>}
-    </div>)}</div>}
-   <div className="cart sale-editable-cart">{cart.map(l=><div className="cartline" key={saleKey(l)}><div><b>{l.product.name} · {l.sale_format==='fardo'?'FARDO ('+l.units_per_fardo+' un.)':'UNIDADE'}</b><small>{cash(Number(l.unit_price))} / {l.sale_format==='fardo'?'fardo':l.product.unit}</small>{admin&&<label className="priceinput">Preço unitário<input type="number" step=".01" min="0" value={l.unit_price} onChange={e=>setCart(lines=>lines.map(x=>x.product.id===l.product.id&&x.sale_format===l.sale_format?{...x,unit_price:Number(e.target.value)}:x))}/></label>}</div><div className="qty"><button type="button" onClick={()=>changeQty(l.product.id,l.quantity-1,l.sale_format)}>−</button><input type="number" min="1" step="1" value={l.quantity} onChange={e=>changeQty(l.product.id,Number(e.target.value),l.sale_format)}/><button type="button" onClick={()=>changeQty(l.product.id,l.quantity+1,l.sale_format)}>+</button></div><b>{cash(l.quantity*l.unit_price)}</b></div>)}{!cart.length&&<p className="muted">Adicione os produtos para começar a venda.</p>}</div>
-
- <section className="payment-panel">
-  <h3>Pagamento e entrega</h3>
-  <p className="payment-panel-help">Preencha depois de selecionar os produtos. Os valores são atualizados no resumo ao lado.</p>
-  <div className="payment-fields">{saleChannel==='delivery'&&<label>Taxa de entrega (R$)<input data-nav value={form.delivery_fee} onChange={e=>updateForm('delivery_fee',e.target.value)}/></label>}<label>Desconto (R$)<input data-nav value={form.discount} onChange={e=>updateForm('discount',e.target.value)}/></label><label>Forma de pagamento<select data-nav id="payment-method" value={form.payment_method} onChange={e=>updateForm('payment_method',e.target.value)}>{Object.keys(paymentLabels).map(k=><option key={k} value={k}>{paymentLabels[k]}</option>)}</select></label>{saleChannel==='delivery'&&<><label className="checkbox collect-delivery-option"><input type="checkbox" checked={form.collect_on_delivery} onChange={e=>setForm(prev=>({...prev,collect_on_delivery:e.target.checked,paid:e.target.checked?false:prev.paid,delivery_collection_amount:e.target.checked?prev.delivery_collection_amount:''}))}/><span><b>Receber valor na entrega</b><small>Cobrar do cliente na entrega. Não marca o pedido como pago.</small></span></label>{form.collect_on_delivery&&<div className="delivery-collection-field"><label htmlFor="delivery-collection-amount">Valor para receber (R$) <small>Opcional, quando diferente do total</small><input id="delivery-collection-amount" type="number" min="0.01" max="999999.99" step="0.01" inputMode="decimal" placeholder={total.toFixed(2)} value={form.delivery_collection_amount} onChange={e=>updateForm('delivery_collection_amount',e.target.value)}/></label><small>{form.delivery_collection_amount.trim()?'Valor informado: '+cash(number(form.delivery_collection_amount))+' · Total da venda: '+cash(total):'Em branco: receber o total de '+cash(total)}. Não altera o faturamento nem registra pagamento parcial.</small>{form.delivery_collection_amount.trim()&&Number.isFinite(number(form.delivery_collection_amount))&&number(form.delivery_collection_amount)>total&&<small>Troco previsto (se for em dinheiro): {cash(number(form.delivery_collection_amount)-total)}</small>}{form.delivery_collection_amount.trim()&&Number.isFinite(number(form.delivery_collection_amount))&&number(form.delivery_collection_amount)<total&&<small className="delivery-collection-warning">Valor menor que o total: confira a diferença de {cash(total-number(form.delivery_collection_amount))} antes de confirmar o pagamento integral.</small>}</div>}</>}<label className="checkbox"><input type="checkbox" checked={form.paid} onChange={e=>setForm(prev=>({...prev,paid:e.target.checked,collect_on_delivery:e.target.checked?false:prev.collect_on_delivery,delivery_collection_amount:e.target.checked?'':prev.delivery_collection_amount}))}/>Pagamento recebido</label><label>Observações<textarea value={form.note} onChange={e=>updateForm('note',e.target.value)}/></label></div>
+ {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay delivery-overlay">
+ <div className="dialog card sale-workspace delivery-workspace" role="dialog" aria-modal="true" aria-label={editing?'Editar pedido Delivery':'Nova venda Delivery'}>
+  <div className="dialoghead delivery-dialoghead">
+   <div>
+    <small className="delivery-operator-name">GELADÃO · FRENTE DE DELIVERY</small>
+    <h2>{editing?'Editar pedido #'+editing.order_number:'Nova venda Delivery'}</h2>
+    <p>Enter avança · F4 produtos · F5 remove último · F6 endereço · F8 pagamento · Ctrl+Enter salva · Esc sai</p>
+   </div>
+   <button type="button" className="outline" onClick={closeSale} title="Fechar (Esc)">Fechar <span aria-hidden="true">×</span></button>
+  </div>
+  <div className="mobile-delivery-quick-total">
+   <span>Total da venda <strong>{cash(total)}</strong></span>
+   <button type="button" onClick={()=>document.getElementById('delivery-order-summary')?.scrollIntoView({behavior:'smooth',block:'start'})}>Ver resumo e finalizar</button>
+  </div>
+  <form className="delivery-sale-form" onKeyDown={advanceField} onSubmit={e=>{e.preventDefault();void saveSale()}}>
+   <div className="salegrid delivery-salegrid">
+    <div className="formleft delivery-formleft">
+     <section className="delivery-step delivery-customer-step">
+      <h3><span className="delivery-step-number">1</span> Cliente <small>opcional · Enter para continuar</small></h3>
+      <label htmlFor="delivery-customer-search" className="delivery-input-caption">Localizar cliente ou digitar nome/telefone</label>
+      <input id="delivery-customer-search" ref={deliveryCustomerRef} autoFocus
+       value={customerSearch} placeholder="Nome, telefone ou últimos 2 dígitos"
+       autoComplete="off"
+       onKeyDown={e=>{
+        if(e.key==='ArrowDown'&&customerMatches.length){e.preventDefault();e.stopPropagation();setCustomerChoiceIndex(i=>Math.min(i+1,customerMatches.length-1));return}
+        if(e.key==='ArrowUp'&&customerMatches.length){e.preventDefault();e.stopPropagation();setCustomerChoiceIndex(i=>Math.max(i-1,0));return}
+        if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();e.stopPropagation();enterDeliveryCustomer()}
+       }}
+       onChange={e=>{setCustomerSearch(e.target.value);setCustomerChoiceIndex(-1);setDeliveryError('')}}/>
+      {customerSearch&&<div className="suggestions sale-customer-results delivery-customer-results" role="listbox" aria-label="Clientes encontrados">
+       {customerMatches.map((c,i)=><button type="button" key={c.id} role="option"
+        aria-selected={(customerChoiceIndex<0?0:customerChoiceIndex)===i}
+        className={(customerChoiceIndex<0?0:customerChoiceIndex)===i?'sale-customer-active':''}
+        onClick={()=>selectSaleCustomer(c)}>{c.name||'Cliente sem nome'} · {c.phone||'Sem telefone'}</button>)}
+       {!customerMatches.length&&<small className="sale-search-hint">Cliente novo? Digite nome ou telefone completo e pressione Enter.</small>}
+      </div>}
+      {(form.customer_name||form.customer_phone)&&<div className="delivery-selected-customer" aria-live="polite">
+       <span aria-hidden="true">✓</span>
+       <div><b>{form.customer_name||'Cliente sem nome'}</b><small>{form.customer_phone||'Telefone não informado'}</small></div>
+      </div>}
+      <details className="delivery-details" ref={deliveryDetailsRef}>
+       <summary>Cliente, endereço e observações <small>Preenchimento opcional · F6 para endereço</small></summary>
+       <div className="delivery-details-body">
+        <div className="fieldgrid">
+         <label>Nome<input data-nav value={form.customer_name} onChange={e=>updateForm('customer_name',e.target.value)}/></label>
+         <label>Telefone<input data-nav inputMode="tel" value={form.customer_phone} onChange={e=>updateForm('customer_phone',e.target.value)}/></label>
+        </div>
+        <h4>Endereço de entrega</h4>
+        <div className="fieldgrid">
+         {([['street','Rua'],['neighborhood','Bairro'],['house_number','Número'],['complement','Complemento']] as const).map(([k,label])=>
+          <label key={k}>{label}<input data-nav id={k==='street'?'delivery-street':undefined}
+           value={form[k]} onChange={e=>updateForm(k,e.target.value)}/></label>)}
+        </div>
+        <label>Observações
+         <textarea value={form.note} placeholder="Referência, entrega ou observação do pedido"
+          onChange={e=>updateForm('note',e.target.value)}/>
+        </label>
+       </div>
+      </details>
+     </section>
+     <section className="delivery-step delivery-products-step">
+      <h3><span className="delivery-step-number">2</span> Produtos <small>busque e confirme com Enter</small></h3>
+      <label className="delivery-input-caption" htmlFor="product-search">Nome ou código do produto</label>
+      <div className="delivery-product-search-wrap">
+       <input ref={searchRef} id="product-search" data-nav type="search" autoComplete="off"
+        placeholder="Buscar produto · Enter seleciona" value={productSearch}
+        onChange={e=>{setProductSearch(e.target.value);setDeliveryChoiceIndex(-1);setDeliveryPendingProductId(null);setDeliveryChoosingFormat(false);setDeliveryError('')}}
+        onKeyDown={e=>{
+         if(e.key==='ArrowDown'&&matched.length&&productSearch.trim()){e.preventDefault();e.stopPropagation();setDeliveryChoiceIndex(i=>Math.min(i+1,matched.length-1));return}
+         if(e.key==='ArrowUp'&&matched.length&&productSearch.trim()){e.preventDefault();e.stopPropagation();setDeliveryChoiceIndex(i=>Math.max(0,i-1));return}
+         if(e.key==='Enter'&&!e.ctrlKey){
+          e.preventDefault();e.stopPropagation();
+          if(!productSearch.trim()){nextDeliveryPayment();return}
+          const p=matched[deliveryChoiceIndex>=0?deliveryChoiceIndex:0];
+          if(!p){setDeliveryError('Produto não encontrado. Confira o nome ou código.');return}
+          const code=productSearch.trim();
+          const format=p.fardo_enabled&&p.fardo_barcode&&p.fardo_barcode===code?'fardo':undefined;
+          prepareDeliveryProduct(p,format);
+         }
+        }}/>
+       <span aria-hidden="true">⌕</span>
+      </div>
+      {productSearch&&!deliveryPendingProduct&&<div className="suggestions delivery-product-results" role="listbox" aria-label="Produtos encontrados">
+       {matched.map((p,i)=><button type="button" key={p.id} role="option"
+        aria-selected={(deliveryChoiceIndex<0?0:deliveryChoiceIndex)===i}
+        className={(deliveryChoiceIndex<0?0:deliveryChoiceIndex)===i?'selected':''}
+        onClick={()=>prepareDeliveryProduct(p)}>
+        <span><b>{p.name}</b><small>{p.fardo_enabled?'Unidade e fardo':'Unidade'}</small></span>
+        <strong>{cash(Number(p.sale_price))}</strong>
+       </button>)}
+       {!matched.length&&<p className="delivery-empty-hint">Nenhum produto encontrado.</p>}
+      </div>}
+      {deliveryPendingProduct&&<div className="delivery-product-pending">
+       <strong>{deliveryPendingProduct.name}</strong>
+       {deliveryChoosingFormat&&deliveryPendingProduct.fardo_enabled&&<div className="delivery-format-choices"
+        ref={deliveryFormatRef} tabIndex={0} role="group" aria-label="Escolha unidade ou fardo"
+        onKeyDown={e=>{
+         // Quando o foco está em um botão filho, seu Enter usa onClick normalmente.
+         if(e.target!==e.currentTarget)return;
+         if(e.key==='1'||e.key==='2'||(e.key==='Enter'&&!e.ctrlKey)){
+          e.preventDefault();e.stopPropagation();
+          chooseDeliveryFormat(e.key==='2'?'fardo':'unidade');
+         }
+        }}>
+        <button type="button" onClick={()=>chooseDeliveryFormat('unidade')}><kbd>1</kbd> Unidade <b>{cash(Number(deliveryPendingProduct.sale_price))}</b></button>
+        <button type="button" onClick={()=>chooseDeliveryFormat('fardo')}><kbd>2</kbd> Fardo ({deliveryPendingProduct.units_per_fardo} un.) <b>{cash(Number(deliveryPendingProduct.fardo_sale_price))}</b></button>
+       </div>}
+       {!deliveryChoosingFormat&&<>
+        <div className="delivery-pending-row">
+         <label htmlFor="delivery-qty">Quantidade ({deliverySaleFormat==='fardo'?'fardos':'unidades'})
+          <input id="delivery-qty" ref={deliveryQtyRef} type="text" inputMode="numeric" pattern="[0-9]*"
+           value={deliveryQty} onChange={e=>setDeliveryQty(e.target.value)}
+           onFocus={e=>e.currentTarget.select()}
+           onKeyDown={e=>{
+            if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+             e.preventDefault();e.stopPropagation();
+             setDeliveryQty(v=>String(Math.max(1,Math.min(100000,(Number(v)||1)+(e.key==='ArrowUp'?1:-1)))));
+            }else if(e.key==='Enter'&&!e.ctrlKey){
+             e.preventDefault();e.stopPropagation();confirmDeliveryQuantity();
+            }
+           }}/>
+         </label>
+         <div className="delivery-pending-price"><small>Valor unitário</small>
+          <strong>{cash(priceFor(deliveryPendingProduct,deliverySaleFormat))}</strong>
+         </div>
+         <div className="delivery-pending-price"><small>Total</small>
+          <strong>{cash(Math.max(0,Number(deliveryQty)||0)*priceFor(deliveryPendingProduct,deliverySaleFormat))}</strong>
+         </div>
+        </div>
+        <small>Enter adiciona ao pedido e volta à busca.</small>
+       </>}
+      </div>}
+      {deliveryError&&<p className="delivery-form-error" role="alert">{deliveryError}</p>}
+      {cart.length>0&&!productSearch.trim()&&!deliveryPendingProduct&&<p className="delivery-search-next">Para concluir os produtos, pressione <kbd>Enter</kbd> com a busca vazia.</p>}
+     </section>
+     <section className="payment-panel delivery-step delivery-payment-step" id="delivery-payment-step">
+  <h3><span className="delivery-step-number">3</span> Pagamento <small>Enter avança</small></h3>
+  <p className="payment-panel-help">Informe a taxa, escolha o pagamento e finalize. Os valores aparecem no resumo.</p>
+  <div className="payment-fields">{saleChannel==='delivery'&&<label>Taxa de entrega (R$)<input id="delivery-fee" data-nav inputMode="decimal" value={form.delivery_fee} onChange={e=>updateForm('delivery_fee',e.target.value)}/></label>}<label>Desconto (R$)<input data-nav inputMode="decimal" value={form.discount} onChange={e=>updateForm('discount',e.target.value)}/></label><label>Forma de pagamento<select data-nav ref={deliveryPaymentRef} id="payment-method" value={form.payment_method} onChange={e=>updateForm('payment_method',e.target.value)}>{Object.keys(paymentLabels).map(k=><option key={k} value={k}>{paymentLabels[k]}</option>)}</select></label>{saleChannel==='delivery'&&<><label className="checkbox collect-delivery-option"><input type="checkbox" checked={form.collect_on_delivery} onChange={e=>setForm(prev=>({...prev,collect_on_delivery:e.target.checked,paid:e.target.checked?false:prev.paid,delivery_collection_amount:e.target.checked?prev.delivery_collection_amount:''}))}/><span><b>Receber valor na entrega</b><small>Cobrar do cliente na entrega. Não marca o pedido como pago.</small></span></label>{form.collect_on_delivery&&<div className="delivery-collection-field"><label htmlFor="delivery-collection-amount">Valor para receber (R$) <small>Opcional, quando diferente do total</small><input id="delivery-collection-amount" data-nav type="number" min="0.01" max="999999.99" step="0.01" inputMode="decimal" placeholder={total.toFixed(2)} value={form.delivery_collection_amount} onChange={e=>updateForm('delivery_collection_amount',e.target.value)}/></label><small>{form.delivery_collection_amount.trim()?'Valor informado: '+cash(number(form.delivery_collection_amount))+' · Total da venda: '+cash(total):'Em branco: receber o total de '+cash(total)}. Não altera o faturamento nem registra pagamento parcial.</small>{form.delivery_collection_amount.trim()&&Number.isFinite(number(form.delivery_collection_amount))&&number(form.delivery_collection_amount)>total&&<small>Troco previsto (se for em dinheiro): {cash(number(form.delivery_collection_amount)-total)}</small>}{form.delivery_collection_amount.trim()&&Number.isFinite(number(form.delivery_collection_amount))&&number(form.delivery_collection_amount)<total&&<small className="delivery-collection-warning">Valor menor que o total: confira a diferença de {cash(total-number(form.delivery_collection_amount))} antes de confirmar o pagamento integral.</small>}</div>}</>}<label className="checkbox"><input type="checkbox" checked={form.paid} onChange={e=>setForm(prev=>({...prev,paid:e.target.checked,collect_on_delivery:e.target.checked?false:prev.collect_on_delivery,delivery_collection_amount:e.target.checked?'':prev.delivery_collection_amount}))}/>Pagamento recebido</label></div>
  </section>
+     {notice&&<p className="delivery-form-error" role="alert">{notice}</p>}
+    </div>
+    <aside id="delivery-order-summary" className="summary order-summary delivery-order-summary" aria-label="Resumo do pedido">
+     <div className="order-summary-heading">
+      <div><h3>Resumo da venda</h3><small>Produtos, quantidades e valores em tempo real</small></div>
+      <span className="order-summary-count">{cart.reduce((sum,line)=>sum+line.quantity,0)} itens</span>
+     </div>
+     <div className="order-summary-items delivery-summary-items">
+      {cart.map(line=><div className="delivery-summary-line" key={saleKey(line)}>
+       <div className="delivery-summary-line-name">
+        <b>{line.product.name}</b>
+        <small>{line.sale_format==='fardo'?'Fardo · '+line.units_per_fardo+' unidades':'Unidade'} · {cash(line.unit_price)} / {line.sale_format==='fardo'?'fardo':'unidade'}</small>
+       </div>
+       <div className="delivery-summary-line-bottom">
+        <label className="delivery-summary-qty">Qtd.
+         <input type="number" min="1" max="100000" step="1" value={line.quantity}
+          aria-label={'Quantidade de '+line.product.name}
+          onChange={e=>changeQty(line.product.id,Number(e.target.value),line.sale_format)}
+          onKeyDown={e=>{if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();e.stopPropagation();searchRef.current?.focus()}}}/>
+        </label>
+        <strong>{cash(line.quantity*line.unit_price)}</strong>
+        <button type="button" className="delivery-remove-line" aria-label={'Remover '+line.product.name}
+         onClick={()=>setCart(lines=>lines.filter(x=>saleKey(x)!==saleKey(line)))}>×</button>
+       </div>
+       {admin&&<label className="delivery-summary-admin-price">Preço de venda (R$)
+        <input type="number" step=".01" min="0" max="999999" value={line.unit_price}
+         onChange={e=>setCart(lines=>lines.map(x=>saleKey(x)===saleKey(line)?{...x,unit_price:Number(e.target.value)}:x))}/>
+       </label>}
+      </div>)}
+      {!cart.length&&<p className="delivery-summary-empty">Busque um produto e pressione Enter para começar.</p>}
+     </div>
+     <div className="order-summary-breakdown">
+      <div className="sumline"><span>Produtos</span><b>{cash(subtotal)}</b></div>
+      <div className="sumline"><span>Taxa de entrega</span><b>{cash(number(form.delivery_fee))}</b></div>
+      {number(form.discount)>0&&<div className="sumline"><span>Desconto</span><b>− {cash(number(form.discount))}</b></div>}
+      <div className="sumline total"><span>Total da venda</span><strong>{cash(total)}</strong></div>
+      {form.collect_on_delivery&&<div className="sumline delivery-collection-summary">
+       <span>Receber na entrega</span><b>{cash(form.delivery_collection_amount.trim()?number(form.delivery_collection_amount):total)}</b>
+      </div>}
+      <button ref={deliveryFinishRef} data-nav type="submit" className="primary"
+       disabled={busy||!cart.length}>{busy?'Salvando...':editing?'Salvar alterações':'Finalizar pedido · Enter'}</button>
+      <small>Gravação confirmada pelo sistema antes de concluir o pedido.</small>
+     </div>
+    </aside>
+   </div>
+  </form>
  </div>
- <div id="delivery-order-summary" className="summary order-summary" aria-label="Resumo do pedido">
-  <div className="order-summary-heading">
-   <div><h3>Resumo do pedido</h3><small>Confira produtos e valores antes de finalizar.</small></div>
-   <span className="order-summary-count">{cart.reduce((sum,line)=>sum+line.quantity,0)} un.</span>
-  </div>
-  <div className="order-summary-items">
-   {cart.map(l=><div className="order-summary-item" key={saleKey(l)}>
-    <div><b>{l.product.name} · {l.sale_format==='fardo'?'FARDO':'UNIDADE'}</b><small>{l.quantity} × {cash(Number(l.unit_price))}{l.sale_format==='fardo'?' ('+l.units_per_fardo+' un./fardo)':''}</small></div>
-    <strong>{cash(l.quantity*l.unit_price)}</strong>
-   </div>)}
-   {!cart.length&&<p className="muted">Os produtos selecionados aparecerão aqui.</p>}
-  </div>
-  <div className="order-summary-breakdown"><div className="sumline"><span>Subtotal</span><b>{cash(subtotal)}</b></div><div className="sumline"><span>Entrega</span><b>{cash(saleChannel==='delivery'?number(form.delivery_fee):0)}</b></div>{number(form.discount)>0&&<div className="sumline"><span>Desconto</span><b>− {cash(number(form.discount))}</b></div>}<div className="sumline total"><span>Total</span><strong>{cash(total)}</strong></div>{saleChannel==='delivery'&&form.collect_on_delivery&&<div className="sumline delivery-collection-summary"><span>Valor na entrega</span><b>{cash(form.delivery_collection_amount.trim()?number(form.delivery_collection_amount):total)}</b></div>}<button type="submit" className="primary" disabled={busy||!cart.length}>{busy?'Salvando...':editing?'Salvar alterações':'Finalizar venda'}</button><small>A venda é confirmada somente após gravação no Supabase.</small></div>
- </div></div></form></div></div>}
- {newProduct&&<div className="overlay"><section className="dialog card compact"><div className="dialoghead"><h2>{editProduct?'Editar produto':'Cadastrar produto'}</h2><button className="outline" onClick={()=>setNewProduct(false)}>×</button></div><form onSubmit={saveProduct} className="fieldgrid"><label className="span2">Nome<input required value={productForm.name} onChange={e=>setProductForm(s=>({...s,name:e.target.value}))}/></label><label className="span2">Unidade<input value={productForm.unit} onChange={e=>setProductForm(s=>({...s,unit:e.target.value}))}/></label><label>{editProduct?.track_stock?'Custo médio do estoque':'Preço de compra'}<input required disabled={Boolean(editProduct?.track_stock)} value={productForm.purchase_price} onChange={e=>setProductForm(s=>({...s,purchase_price:e.target.value}))}/></label><label>Preço de venda<input required value={productForm.sale_price} onChange={e=>setProductForm(s=>({...s,sale_price:e.target.value}))}/></label>
+</div>}
+
+  {newProduct&&<div className="overlay"><section className="dialog card compact"><div className="dialoghead"><h2>{editProduct?'Editar produto':'Cadastrar produto'}</h2><button className="outline" onClick={()=>setNewProduct(false)}>×</button></div><form onSubmit={saveProduct} className="fieldgrid"><label className="span2">Nome<input required value={productForm.name} onChange={e=>setProductForm(s=>({...s,name:e.target.value}))}/></label><label className="span2">Unidade<input value={productForm.unit} onChange={e=>setProductForm(s=>({...s,unit:e.target.value}))}/></label><label>{editProduct?.track_stock?'Custo médio do estoque':'Preço de compra'}<input required disabled={Boolean(editProduct?.track_stock)} value={productForm.purchase_price} onChange={e=>setProductForm(s=>({...s,purchase_price:e.target.value}))}/></label><label>Preço de venda<input required value={productForm.sale_price} onChange={e=>setProductForm(s=>({...s,sale_price:e.target.value}))}/></label>
  <div className={'product-margin-preview span2'+(productGrossMargin!==null&&productGrossMargin<0?' negative':productGrossMargin===0?' zero':'')} aria-live="polite">
   <div><span>Margem bruta estimada</span>
    <strong>{productGrossMargin===null?'—':productGrossMargin.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'}</strong>

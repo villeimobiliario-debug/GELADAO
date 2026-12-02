@@ -25,5 +25,7 @@ jobs:
         run: npm run test:stock-negative
       - name: Verify counter editable price
         run: npm run test:counter-price
+      - name: Verify Delivery keyboard flow
+        run: npm run test:delivery-keyboard
       - name: Typecheck and build
         run: npm run build
