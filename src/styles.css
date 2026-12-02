@@ -4035,3 +4035,24 @@ thead th{background:#fbfcfe}
 @media(prefers-reduced-motion:reduce){
  .delivery-overlay button{transition:none}
 }
+
+/* Pix integral: janela compacta, com foco no QR e no status bancário. */
+.counter-pay-dialog-pix{width:min(490px,100%)}
+.counter-pay-dialog-pix .counter-pay-header{padding:10px 18px;flex-shrink:0}
+.counter-pay-dialog-pix .counter-pay-header small{display:none}
+.counter-pay-dialog-pix .counter-pay-header h2{font-size:20px;margin:0}
+.counter-pay-dialog-pix .counter-pay-total{padding:8px 12px;gap:2px;flex-shrink:0}
+.counter-pay-dialog-pix .counter-pay-total strong{font-size:clamp(30px,6vh,44px);line-height:1.1}
+.counter-pay-dialog-pix .counter-pay-pix{padding:9px 14px 12px;gap:7px;flex-shrink:0}
+.counter-pay-dialog-pix .counter-pix-panel-simple{gap:0}
+.counter-pay-dialog-pix .counter-pix-panel-simple .counter-pix-qr{width:min(100%,280px,43dvh);padding:5px}
+.counter-pay-dialog-pix .counter-pix-panel-simple .counter-pix-qr svg{width:100%;max-width:270px;height:auto}
+.pix-live-status{width:100%;display:grid;justify-items:center;gap:4px;border:1px solid #d5e2f4;border-radius:10px;background:#edf4ff;color:#244e83;padding:9px 12px;line-height:1.3;box-sizing:border-box}
+.pix-live-status strong{font-size:17px;font-weight:800}
+.pix-live-status small{font-size:12px;overflow-wrap:anywhere}
+.pix-live-status.pix-live-found{background:#edf9f2;color:#226741;border-color:#b5e4c8}
+.pix-live-status .checkbox{font-size:13px;margin:2px 0;gap:6px;justify-content:center}
+.counter-pay-dialog-pix .counter-pay-finish{min-height:38px;padding:8px 12px;font-size:14px}
+.counter-pay-dialog-pix .pix-manual-link{min-height:28px;padding:3px 8px;font-size:12px;line-height:1.3}
+.counter-pay-dialog-pix .counter-pay-error{margin:0 14px 9px;padding:8px 10px}
+@media(max-height:650px){.counter-pay-dialog-pix .counter-pay-header{padding:6px 12px}.counter-pay-dialog-pix .counter-pay-total{padding:5px 10px}.counter-pay-dialog-pix .counter-pay-pix{padding:5px 10px 7px;gap:5px}.counter-pay-dialog-pix .counter-pix-panel-simple .counter-pix-qr{width:min(100%,260px,38dvh)}.pix-live-status{padding:6px 8px}}
