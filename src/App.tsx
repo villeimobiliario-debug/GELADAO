@@ -52,7 +52,7 @@ const sortedMatchingProducts=(products:Product[],query:string,max:number)=>produ
 type Form={customer_id:string;customer_name:string;customer_phone:string;street:string;neighborhood:string;house_number:string;complement:string;note:string;delivery_fee:string;discount:string;payment_method:string;paid:boolean;collect_on_delivery:boolean;delivery_collection_amount:string};
 type Settings={store_name:string;store_subtitle:string;store_phone:string|null;store_address:string|null;receipt_footer:string|null;auto_print:boolean;pix_key:string;pix_receiver:string;pix_city:string;pix_key_type:'auto'|'phone'|'cpf'|'cnpj'|'email'|'random'};
 type SaleDraft={
- requestId:string;
+ requestId:ReturnType<Crypto['randomUUID']>;
  deliveryPendingProductId:string|null;deliveryQty:string;deliverySaleFormat:SaleFormat;
  deliveryChoosingFormat:boolean;deliveryChoiceIndex:number;
  form:Form;cart:Line[];editing:Order|null;
