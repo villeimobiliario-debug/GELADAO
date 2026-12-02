@@ -544,6 +544,16 @@ function App(){
  const deliveryFinishRef=useRef<HTMLButtonElement>(null);
  const counterSearchRef=useRef<HTMLInputElement>(null),counterQtyRef=useRef<HTMLInputElement>(null),counterPriceRef=useRef<HTMLInputElement>(null),counterFormatRef=useRef<HTMLDivElement>(null),counterCustomerRef=useRef<HTMLInputElement>(null),counterCustomerDetailsRef=useRef<HTMLDetailsElement>(null);
  const pausedSalesRef=useRef<Partial<Record<'balcao'|'delivery',SaleDraft>>>({});
+ const nextCounterFocus=useRef(false);
+ // Restore focus after checkout closes and saving/printing completes.
+ useEffect(()=>{
+  if(!nextCounterFocus.current||busy||!saleOpen||saleChannel!=='balcao'||counterPaymentOpen||counterRemoveOpen||newProduct||newCustomer)return;
+  const frame=window.requestAnimationFrame(()=>{
+   const input=counterSearchRef.current;
+   if(input&&input.isConnected){input.focus({preventScroll:true});nextCounterFocus.current=false}
+  });
+  return()=>window.cancelAnimationFrame(frame);
+ },[busy,saleOpen,saleChannel,counterPaymentOpen,counterRemoveOpen,newProduct,newCustomer]);
  useEffect(()=>{pausedSalesRef.current={};setSaleOpen(false);setCart([]);setForm({...initialForm});setEditing(null)},[user?.id]);
  const admin=staff?.role==='admin';
  const selectedCategory=typeof selectedProductCategory==='number'
@@ -1008,7 +1018,8 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     // Mantém o operador na tela de frente de caixa e prepara imediatamente a próxima venda.
     // Só reinicia depois que o banco confirma a gravação; erros preservam o carrinho.
     setPage('balcao');
-    resetSale('balcao');
+     nextCounterFocus.current=true;
+     resetSale('balcao');
     if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=false;
     setNotice('Venda concluída. Pronto para a próxima venda.');
    }else{
@@ -1021,11 +1032,10 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     if(receiptError||!orderForReceipt){
      setNotice('Venda salva, mas não foi possível preparar o cupom automático. Use Reimprimir.');
     }else{
-     print(orderForReceipt as Order);
+     await print(orderForReceipt as Order);
     }
    }
-   if(saleChannel==='balcao')window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
-  }catch(err){if(payments){setCounterPaymentError(checkoutErrorMessage(err))}else showError(err)}finally{saveSaleLock.current=false;setBusy(false)}}
+   }catch(err){if(payments){setCounterPaymentError(checkoutErrorMessage(err))}else showError(err)}finally{saveSaleLock.current=false;setBusy(false)}}
  const requestId=useRef(crypto.randomUUID());
  async function advance(o:Order){try{const {error}=await sb.rpc('advance_delivery',{p_order_id:o.id,p_expected_version:o.version});if(error)throw error;await refresh()}catch(err){showError(err)}}
  async function returnToOrders(o:Order){
@@ -1058,7 +1068,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    showError(err);
   }finally{setExcludingOrders(false)}
  }
- function print(o:Order){setNotice('Preparando cupom #'+o.order_number+' para a impressora de 80 mm...');void (async()=>{try{
+ async function print(o:Order){setNotice('Preparando cupom #'+o.order_number+' para a impressora de 80 mm...');try{
    const [{data,error},{data:paymentParts,error:payError},{data:creditSummary,error:creditError}]=await Promise.all([
     sb.from('order_items').select('*').eq('order_id',o.id),
     sb.from('order_payments').select('method,amount,tendered_amount,change_amount').eq('order_id',o.id).order('sequence'),
@@ -1080,26 +1090,36 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    frame.setAttribute('aria-hidden','true');
    frame.style.cssText='position:fixed;left:-9999px;top:0;width:80mm;height:180mm;border:0;opacity:0;pointer-events:none';
    const cleanup=()=>{if(frame.isConnected)frame.remove()};
-   frame.onload=()=>{
+    await new Promise<void>(resolve=>{
+    let finished=false;
+    const finish=()=>{if(finished)return;finished=true;window.clearTimeout(loadTimeout);resolve()};
+    const loadTimeout=window.setTimeout(()=>{cleanup();setNotice('Não foi possível preparar o cupom. Use Reimprimir.');finish()},10000);
+    frame.onload=()=>{
+     if(finished)return;
+     window.clearTimeout(loadTimeout);
     window.setTimeout(()=>{
      const printWindow=frame.contentWindow;
-     if(!printWindow){cleanup();setNotice('Não foi possível preparar o cupom. Use Reimprimir.');return}
+     if(!printWindow){cleanup();setNotice('Não foi possível preparar o cupom. Use Reimprimir.');finish();return}
      try{
-      printWindow.addEventListener('afterprint',()=>window.setTimeout(cleanup,2000),{once:true});
-      printWindow.focus();
+      printWindow.addEventListener('afterprint',()=>{
+        if(document.activeElement===frame&&counterSearchRef.current?.isConnected&&!document.querySelector('.counter-pay-overlay,.counter-remove-overlay,.sale-overlay'))counterSearchRef.current.focus({preventScroll:true});
+        window.setTimeout(cleanup,2000);
+       },{once:true});
+       printWindow.focus();
       printWindow.print();
       setNotice('Impressão do pedido #'+o.order_number+' solicitada ao navegador. Se não sair papel, confira a impressora e use Reimprimir.');
      }catch(error){
       cleanup();
       setNotice('Impressão bloqueada pelo navegador. Verifique a configuração e use Reimprimir.');
-     }
-    },180);
+      }finally{finish()}
+     },180);
    };
-   frame.onerror=()=>{cleanup();setNotice('Não foi possível abrir o cupom. Use Reimprimir.');};
+   frame.onerror=()=>{cleanup();setNotice('Não foi possível abrir o cupom. Use Reimprimir.');finish()};
    frame.srcdoc=html;
    document.body.appendChild(frame);
    window.setTimeout(cleanup,120000);
-  }catch(err){showError(err);setNotice('Falha ao preparar o cupom. A venda foi preservada; use Reimprimir.')}})();}
+    });
+   }catch(err){showError(err);setNotice('Falha ao preparar o cupom. A venda foi preservada; use Reimprimir.')}}
  async function saveProduct(e:FormEvent){e.preventDefault();if(!admin)return;setBusy(true);try{
  const record={name:productForm.name.trim(),category_id:productForm.category_id?Number(productForm.category_id):null,
  barcode:productForm.barcode||null,sku:productForm.sku||null,unit:productForm.unit,
@@ -1674,8 +1694,9 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
          if(e.key==='ArrowDown'&&counterMatches.length){e.preventDefault();setCounterChoiceIndex(i=>Math.min(i+1,counterMatches.length-1));return}
          if(e.key==='ArrowUp'&&counterMatches.length){e.preventDefault();setCounterChoiceIndex(i=>Math.max(0,i-1));return}
          if(e.key==='Enter'){
-          e.preventDefault();e.stopPropagation();
-          if(!productSearch.trim()){
+           e.preventDefault();e.stopPropagation();
+           if(busy||e.repeat)return;
+           if(!productSearch.trim()){
            if(!cart.length){setCounterError('Adicione pelo menos um produto antes de ir ao pagamento.');return}
            setCounterError('');setCounterPaymentError('');setCounterPaymentOpen(true);return;
           }
