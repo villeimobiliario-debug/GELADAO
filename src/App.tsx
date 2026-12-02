@@ -773,7 +773,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   const product=products.find(p=>p.id===deliveryPendingProductId&&p.active);
   if(!product){setDeliveryError('Selecione um produto para continuar.');searchRef.current?.focus();return}
   const qty=Number(deliveryQty);
-  if(!Number.isSafeInteger(qty)||qty<1||qty>100000){
+  if(!/^\d{1,6}$/.test(deliveryQty.trim())||!Number.isSafeInteger(qty)||qty<1||qty>100000){
    setDeliveryError('Quantidade inválida. Digite um número inteiro de 1 a 100.000.');
    deliveryQtyRef.current?.focus();return;
   }
@@ -1793,10 +1793,17 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
        {!deliveryChoosingFormat&&<>
         <div className="delivery-pending-row">
          <label htmlFor="delivery-qty">Quantidade ({deliverySaleFormat==='fardo'?'fardos':'unidades'})
-          <input id="delivery-qty" ref={deliveryQtyRef} type="number" min="1" max="100000" step="1"
+          <input id="delivery-qty" ref={deliveryQtyRef} type="text" inputMode="numeric" pattern="[0-9]*"
            value={deliveryQty} onChange={e=>setDeliveryQty(e.target.value)}
            onFocus={e=>e.currentTarget.select()}
-           onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();confirmDeliveryQuantity()}}}/>
+           onKeyDown={e=>{
+            if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+             e.preventDefault();e.stopPropagation();
+             setDeliveryQty(v=>String(Math.max(1,Math.min(100000,(Number(v)||1)+(e.key==='ArrowUp'?1:-1)))));
+            }else if(e.key==='Enter'){
+             e.preventDefault();e.stopPropagation();confirmDeliveryQuantity();
+            }
+           }}/>
          </label>
          <div className="delivery-pending-price"><small>Valor unitário</small>
           <strong>{cash(priceFor(deliveryPendingProduct,deliverySaleFormat))}</strong>
