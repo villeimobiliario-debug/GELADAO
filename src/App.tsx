@@ -1711,7 +1711,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
        onKeyDown={e=>{
         if(e.key==='ArrowDown'&&customerMatches.length){e.preventDefault();e.stopPropagation();setCustomerChoiceIndex(i=>Math.min(i+1,customerMatches.length-1));return}
         if(e.key==='ArrowUp'&&customerMatches.length){e.preventDefault();e.stopPropagation();setCustomerChoiceIndex(i=>Math.max(i-1,0));return}
-        if(e.key==='Enter'){e.preventDefault();e.stopPropagation();enterDeliveryCustomer()}
+        if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();e.stopPropagation();enterDeliveryCustomer()}
        }}
        onChange={e=>{setCustomerSearch(e.target.value);setCustomerChoiceIndex(-1);setDeliveryError('')}}/>
       {customerSearch&&<div className="suggestions sale-customer-results delivery-customer-results" role="listbox" aria-label="Clientes encontrados">
@@ -1755,7 +1755,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
         onKeyDown={e=>{
          if(e.key==='ArrowDown'&&matched.length&&productSearch.trim()){e.preventDefault();e.stopPropagation();setDeliveryChoiceIndex(i=>Math.min(i+1,matched.length-1));return}
          if(e.key==='ArrowUp'&&matched.length&&productSearch.trim()){e.preventDefault();e.stopPropagation();setDeliveryChoiceIndex(i=>Math.max(0,i-1));return}
-         if(e.key==='Enter'){
+         if(e.key==='Enter'&&!e.ctrlKey){
           e.preventDefault();e.stopPropagation();
           if(!productSearch.trim()){nextDeliveryPayment();return}
           const p=matched[deliveryChoiceIndex>=0?deliveryChoiceIndex:0];
@@ -1784,7 +1784,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
         onKeyDown={e=>{
          // Quando o foco está em um botão filho, seu Enter usa onClick normalmente.
          if(e.target!==e.currentTarget)return;
-         if(e.key==='1'||e.key==='2'||e.key==='Enter'){
+         if(e.key==='1'||e.key==='2'||(e.key==='Enter'&&!e.ctrlKey)){
           e.preventDefault();e.stopPropagation();
           chooseDeliveryFormat(e.key==='2'?'fardo':'unidade');
          }
@@ -1802,7 +1802,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
             if(e.key==='ArrowUp'||e.key==='ArrowDown'){
              e.preventDefault();e.stopPropagation();
              setDeliveryQty(v=>String(Math.max(1,Math.min(100000,(Number(v)||1)+(e.key==='ArrowUp'?1:-1)))));
-            }else if(e.key==='Enter'){
+            }else if(e.key==='Enter'&&!e.ctrlKey){
              e.preventDefault();e.stopPropagation();confirmDeliveryQuantity();
             }
            }}/>
@@ -1843,7 +1843,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
          <input type="number" min="1" max="100000" step="1" value={line.quantity}
           aria-label={'Quantidade de '+line.product.name}
           onChange={e=>changeQty(line.product.id,Number(e.target.value),line.sale_format)}
-          onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();searchRef.current?.focus()}}}/>
+          onKeyDown={e=>{if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();e.stopPropagation();searchRef.current?.focus()}}}/>
         </label>
         <strong>{cash(line.quantity*line.unit_price)}</strong>
         <button type="button" className="delivery-remove-line" aria-label={'Remover '+line.product.name}
