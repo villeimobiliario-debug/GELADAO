@@ -238,10 +238,10 @@ function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy,confi
  </div>;
 }
 
-function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfirm,busy,externalError,customers,balances,defaultCustomerId,pixSettings,onCreateCustomer}:{
+function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfirm,busy,externalError,customers,balances,defaultCustomerId,pixSettings,onCreateCustomer,saleRequestId}:{
  total:number;discount:string;onDiscountChange:(value:string)=>void;onClose:()=>void;
  onConfirm:(lines:CounterPayment[],customerId?:string,newCustomerName?:string)=>Promise<void>;busy:boolean;externalError:string;
- customers:Customer[];balances:Record<string,number>;defaultCustomerId:string;pixSettings:Settings;
+ customers:Customer[];balances:Record<string,number>;defaultCustomerId:string;pixSettings:Settings;saleRequestId:string;
  onCreateCustomer:(name:string)=>Promise<Customer>;
 }){
  const [stage,setStage]=useState<CounterPayStage>('choose');
@@ -260,11 +260,12 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
  const cashCents=cashReceived.trim()?paymentCents(cashReceived):totalCents;
  const cashChange=cashCents===null?null:cashCents-totalCents;
  const payNames:Record<CounterMethod,string>={dinheiro:'Dinheiro',pix:'Pix',cartao:'Cartão',conta:'Conta / Fiado'};
- const pixFor=(cents:number)=>{
-  try{return {payload:buildPixPayload(pixSettings,cents),error:''}}
+ const fullPixTxid='G'+saleRequestId.replace(/-/g,'').slice(0,16).toUpperCase()+String(totalCents).padStart(8,'0');
+ const pixFor=(cents:number,txid='***')=>{
+  try{return {payload:buildPixPayload(pixSettings,cents,txid),error:''}}
   catch(err){return {payload:'',error:err instanceof Error?err.message:'Falha ao gerar o Pix.'}}
  };
- const fullPix=useMemo(()=>pixFor(totalCents),[pixSettings.pix_key,pixSettings.pix_key_type,pixSettings.pix_receiver,pixSettings.pix_city,totalCents]);
+ const fullPix=useMemo(()=>pixFor(totalCents,fullPixTxid),[pixSettings.pix_key,pixSettings.pix_key_type,pixSettings.pix_receiver,pixSettings.pix_city,totalCents,fullPixTxid]);
  const splitPixCents=splitAmount.trim()?paymentCents(splitAmount):remaining;
  const splitPix=useMemo(()=>pixFor(splitPixCents??0),[pixSettings.pix_key,pixSettings.pix_key_type,pixSettings.pix_receiver,pixSettings.pix_city,splitPixCents]);
  useEffect(()=>{setStage('choose');setSelected(null);setSplitLines([]);setSplitMethod(null);setSplitAmount('');setPixVerified(false);setError('')},[total]);
@@ -408,6 +409,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     <h3>Receber via Pix</h3>
     <PixCodePanel payload={fullPix.payload} error={fullPix.error} amount={total}
      verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy} confirmWithEnter/>
+     {fullPix.payload&&<p className="counter-pay-hint">Identificador Pix: <strong>{fullPixTxid}</strong></p>}
      <button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy||!fullPix.payload}>{busy?'Registrando venda...':'Confirmar Pix recebido · Enter'}</button>
    </section>}
    {stage==='confirm'&&<section className="counter-pay-body counter-pay-ready">
@@ -1794,7 +1796,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       onClose={()=>{if(!busy){setCounterPaymentOpen(false);counterSearchRef.current?.focus()}}}
       onConfirm={(payments,customerId,newCustomerName)=>saveSale(payments,customerId,newCustomerName)} busy={busy}
       customers={customers} balances={Object.fromEntries(customers.map(c=>[c.id,creditBalances.filter(x=>x.customer_id===c.id).reduce((sum,x)=>sum+Number(x.balance),0)]))}
-      defaultCustomerId={form.customer_id} pixSettings={settings} onCreateCustomer={createCreditCustomer}
+      defaultCustomerId={form.customer_id} pixSettings={settings} onCreateCustomer={createCreditCustomer} saleRequestId={requestId.current}
       externalError={counterPaymentError}/>}
     <div className="counter-bottom-summary">
      <div className="counter-total-panel"><span>Total da venda</span><strong>{cash(total)}</strong>
