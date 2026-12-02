@@ -7,7 +7,7 @@ const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
 
 test('delivery continua com acesso rápido de teclado e campo de cliente inicialmente ativo',()=>{
  assert.match(app,/id="delivery-customer-search" ref=\{deliveryCustomerRef\} autoFocus/);
- assert.match(app,/if\(e\.key==='Enter'\)\{e\.preventDefault\(\);e\.stopPropagation\(\);enterDeliveryCustomer\(\)\}/);
+ assert.match(app,/if\(e\.key==='Enter'&&!e\.ctrlKey\)\{e\.preventDefault\(\);e\.stopPropagation\(\);enterDeliveryCustomer\(\)\}/);
  assert.match(app,/setCustomerSearch\(''\);setCustomerChoiceIndex\(-1\);setDeliveryError\(''\)/);
  assert.match(app,/searchRef\.current\?\.focus\(\)/);
 });
@@ -26,6 +26,8 @@ test('busca vazia segue para pagamento e Ctrl Enter mantém finalização',()=>{
  assert.match(app,/document\.getElementById\('delivery-fee'\)\?\.focus\(\)/);
  assert.match(app,/if\(e\.ctrlKey&&e\.key==='Enter'\)\{e\.preventDefault\(\);void saveSale\(\)\}/);
  assert.match(app,/ref=\{deliveryFinishRef\} data-nav type="submit"/);
+ assert.match(app,/if\(e\.key==='Enter'&&!e\.ctrlKey\)/);
+ assert.match(app,/if\(e\.key==='Enter'&&!e\.ctrlKey\)\{e\.preventDefault\(\);e\.stopPropagation\(\);enterDeliveryCustomer\(\)\}/);
 });
 test('atalhos F4 F5 F6 F8 disponíveis no Delivery',()=>{
  assert.match(app,/if\(e\.key==='F4'\)\{[\s\S]*?setDeliveryPendingProductId\(null\)/);
