@@ -3807,11 +3807,11 @@ thead th{background:#fbfcfe}
 .delivery-overlay .delivery-sale-form{
  width:100%;padding:0 clamp(13px,2.3vw,40px)
 }
-.delivery-overlay .delivery-salegrid{
+.delivery-overlay .delivery-workspace .delivery-salegrid{
  grid-template-columns:minmax(0,1.45fr) minmax(295px,0.85fr);
  gap:clamp(15px,2.1vw,29px);align-items:start;
 }
-.delivery-overlay .delivery-formleft{
+.delivery-overlay .delivery-workspace .delivery-formleft{
  display:grid;gap:14px;padding:0!important;
  background:transparent!important;border:0!important;box-shadow:none!important
 }
@@ -3950,7 +3950,7 @@ thead th{background:#fbfcfe}
 .delivery-overlay .delivery-payment-step input:not([type=checkbox]){
  min-height:46px;border-radius:10px
 }
-.delivery-overlay .delivery-order-summary{
+.delivery-overlay .delivery-workspace .delivery-order-summary{
  top:113px;position:sticky;
  max-height:calc(100dvh - 135px);
  overflow-y:auto;overscroll-behavior:contain;
@@ -3994,8 +3994,8 @@ thead th{background:#fbfcfe}
  font-size:10px;line-height:1.45
 }
 @media(max-width:860px){
- .delivery-overlay .delivery-salegrid{grid-template-columns:minmax(0,1fr)}
- .delivery-overlay .delivery-order-summary{
+ .delivery-overlay .delivery-workspace .delivery-salegrid{grid-template-columns:minmax(0,1fr)}
+ .delivery-overlay .delivery-workspace .delivery-order-summary{
   max-height:none;overflow:visible;position:static;top:auto;margin-bottom:20px
  }
 }
@@ -4013,7 +4013,7 @@ thead th{background:#fbfcfe}
  }
  .delivery-overlay .delivery-dialoghead .outline span{margin-left:3px}
  .delivery-overlay .delivery-sale-form{padding:0 10px}
- .delivery-overlay .delivery-formleft{padding:0!important;gap:10px}
+ .delivery-overlay .delivery-workspace .delivery-formleft{padding:0!important;gap:10px}
  .delivery-step{padding:15px 13px;border-radius:13px}
  .delivery-overlay .delivery-step h3{font-size:16px;margin-bottom:11px!important;gap:7px}
  .delivery-step h3 small{font-size:10px;white-space:normal}
@@ -4026,7 +4026,7 @@ thead th{background:#fbfcfe}
  .delivery-pending-row{grid-template-columns:minmax(0,1.1fr) minmax(0,.95fr)}
  .delivery-pending-price:last-child{grid-column:1/-1;padding:9px 0 0;border-top:1px solid #d5e4fa}
  .delivery-pending-row #delivery-qty{font-size:22px}
- .delivery-overlay .delivery-order-summary{padding:15px 14px!important}
+ .delivery-overlay .delivery-workspace .delivery-order-summary{padding:15px 14px!important}
  .delivery-overlay .mobile-delivery-quick-total{
   top:68px!important;margin-bottom:10px!important;border-radius:0 0 12px 12px
  }
