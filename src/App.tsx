@@ -82,48 +82,66 @@ function paymentCents(input:string):number|null{
  return Number.isSafeInteger(result)&&result>=0&&result<=99999999?result:null;
 }
 
-function CreditCustomerPicker({customers,selectedId,onSelect,balances}:{
- customers:Customer[];selectedId:string|null;onSelect:(id:string|null)=>void;balances:Record<string,number>
+function CreditCustomerPicker({customers,selectedId,onSelect,balances,onCreate,busy}:{
+ customers:Customer[];selectedId:string|null;onSelect:(id:string|null)=>void;balances:Record<string,number>;
+ onCreate:(name:string)=>Promise<Customer>;busy:boolean;
 }){
  const [search,setSearch]=useState('');
  const [highlight,setHighlight]=useState(0);
+ const [createError,setCreateError]=useState('');
+ const creatingRef=useRef(false);
  const ref=useRef<HTMLInputElement>(null);
- useEffect(()=>{if(!selectedId)ref.current?.focus()},[selectedId]);
+ useEffect(()=>{if(!selectedId&&!busy)ref.current?.focus()},[selectedId,busy]);
  const selected=customers.find(c=>c.id===selectedId);
- const term=search.trim().toLocaleLowerCase('pt-BR');
+ const term=searchText(search);
  const digits=search.replace(/\D/g,'');
  const matches=term?customers.filter(c=>c.active&&(
-  (c.name||'').toLocaleLowerCase('pt-BR').includes(term)||
-  String(c.phone||'').replace(/\D/g,'').includes(digits.length>=2?digits:'__not_found__')
+  searchText(c.name||'').includes(term)||
+  (digits.length>=2&&!/\p{L}/u.test(search)&&String(c.phone||'').replace(/\D/g,'').includes(digits))
  )).slice(0,8):[];
- const choose=(c:Customer)=>{onSelect(c.id);setSearch('');setHighlight(0)};
+ const newName=search.trim().replace(/\s+/g,' ');
+ const canCreate=Boolean(term&&!matches.length&&/\p{L}/u.test(newName));
+ const choose=(c:Customer)=>{onSelect(c.id);setSearch('');setHighlight(0);setCreateError('')};
+ const create=async()=>{
+  if(busy||creatingRef.current||!canCreate)return;
+  creatingRef.current=true;setCreateError('');
+  try{choose(await onCreate(newName))}
+  catch(err){setCreateError(readableError(err))}
+  finally{creatingRef.current=false}
+ };
  return <div className="counter-credit-picker">
   {selected?<div className="counter-credit-selected">
    <div><small>CLIENTE CADASTRADO</small><strong>{selected.name||'Sem nome'} · {selected.phone||'Sem telefone'}</strong>
     <span>Saldo anterior: {cash(balances[selected.id]||0)}</span></div>
-   <button type="button" onClick={()=>onSelect(null)}>Trocar cliente</button>
+   <button type="button" disabled={busy} onClick={()=>onSelect(null)}>Trocar cliente</button>
   </div>:<>
-   <label htmlFor="counter-credit-search">Buscar cliente cadastrado · nome ou telefone</label>
-   <input ref={ref} id="counter-credit-search" type="search" autoComplete="off"
+   <label htmlFor="counter-credit-search">Buscar ou cadastrar cliente · nome ou telefone</label>
+   <input ref={ref} id="counter-credit-search" type="search" autoComplete="off" disabled={busy}
     placeholder="Digite nome ou telefone, setas e Enter"
-    value={search} onChange={e=>{setSearch(e.target.value);setHighlight(0)}}
+    value={search} onChange={e=>{setSearch(e.target.value);setHighlight(0);setCreateError('')}}
     onKeyDown={e=>{
      if(e.key==='ArrowDown'&&matches.length){e.preventDefault();e.stopPropagation();setHighlight(i=>Math.min(i+1,matches.length-1));return}
      if(e.key==='ArrowUp'&&matches.length){e.preventDefault();e.stopPropagation();setHighlight(i=>Math.max(i-1,0));return}
      if(e.key==='Enter'){
       e.preventDefault();e.stopPropagation();
+      if(busy||creatingRef.current)return;
       if(matches[highlight])choose(matches[highlight]);
+      else if(canCreate)void create();
      }
     }}/>
-   {term&&<div className="counter-credit-matches" role="listbox" aria-label="Clientes cadastrados">
+   {term&&<div className="counter-credit-matches" role="listbox" aria-label="Clientes encontrados">
     {matches.map((c,i)=><button key={c.id} type="button" role="option"
      aria-selected={i===highlight} className={i===highlight?'selected':''}
-     onClick={()=>choose(c)}>
+     disabled={busy} onClick={()=>choose(c)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(!busy)choose(c)}}}>
      <span><strong>{c.name||'Sem nome'}</strong><small>{c.phone||'Sem telefone'}</small></span>
      <span>{cash(balances[c.id]||0)} em aberto</span>
     </button>)}
-    {!matches.length&&<p>Nenhum cliente encontrado. Cadastre-o primeiro na aba Clientes.</p>}
+    {!matches.length&&(canCreate?<button type="button" role="option" aria-selected="true" className="selected" disabled={busy}
+     onClick={()=>void create()} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();void create()}}}>
+     <span><strong>{busy?'Cadastrando...':'Cadastrar '+newName}</strong><small>Novo cliente · Enter para cadastrar e selecionar</small></span><span>+ Novo</span>
+    </button>:<p>Nenhum cliente encontrado. Digite o nome para cadastrar.</p>)}
    </div>}
+   {createError&&<p role="alert" className="counter-pay-error">{createError}</p>}
   </>}
  </div>;
 }
@@ -219,10 +237,11 @@ function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy,confi
  </div>;
 }
 
-function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfirm,busy,externalError,customers,balances,defaultCustomerId,pixSettings}:{
+function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfirm,busy,externalError,customers,balances,defaultCustomerId,pixSettings,onCreateCustomer}:{
  total:number;discount:string;onDiscountChange:(value:string)=>void;onClose:()=>void;
  onConfirm:(lines:CounterPayment[],customerId?:string)=>void;busy:boolean;externalError:string;
  customers:Customer[];balances:Record<string,number>;defaultCustomerId:string;pixSettings:Settings;
+ onCreateCustomer:(name:string)=>Promise<Customer>;
 }){
  const [stage,setStage]=useState<CounterPayStage>('choose');
  const [selected,setSelected]=useState<CounterMethod|null>(null);
@@ -365,9 +384,9 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
      <button type="button" onClick={()=>chooseMethod('pix')}><kbd>2</kbd><span>▦</span><strong>Pix</strong></button>
      <button type="button" onClick={()=>chooseMethod('cartao')}><kbd>3</kbd><span>▣</span><strong>Cartão</strong></button>
      <button type="button" onClick={startSplit}><kbd>4</kbd><span>⇄</span><strong>Dividir pagamento</strong></button>
-     <button type="button" onClick={()=>chooseMethod('conta')} className="counter-pay-account-option"><kbd>5</kbd><span>▧</span><strong>Conta — Fiado</strong><small>Anotar na conta de cliente cadastrado</small></button>
+     <button type="button" onClick={()=>chooseMethod('conta')} className="counter-pay-account-option"><kbd>5</kbd><span>▧</span><strong>Conta — Fiado</strong><small>Buscar ou cadastrar cliente na hora</small></button>
     </div>
-    <p className="counter-pay-hint">Digite 1, 2, 3, 4 ou 5. Fiados exigem cliente cadastrado e não entram como recebidos.</p>
+    <p className="counter-pay-hint">Digite 1, 2, 3, 4 ou 5. Cadastre novos clientes na própria tela. Fiados não entram como recebidos.</p>
    </section>}
    {stage==='pix'&&<section className="counter-pay-body counter-pay-pix">
     <h3>Receber via Pix</h3>
@@ -382,8 +401,8 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
    </section>}
    {stage==='account'&&<section className="counter-pay-body counter-pay-account">
     <h3>Conta · Anotar fiado</h3>
-    <p className="counter-pay-hint">Digite nome ou telefone, use ↑ ↓ e Enter para selecionar o cliente. Pressione Enter novamente para anotar a venda no fiado.</p>
-    <CreditCustomerPicker customers={customers} selectedId={creditCustomerId} onSelect={setCreditCustomerId} balances={balances}/>
+    <p className="counter-pay-hint">Digite o nome ou telefone e pressione Enter para selecionar. Se o nome não existir, Enter cadastra o cliente. Pressione Enter novamente para anotar a venda no fiado.</p>
+    <CreditCustomerPicker customers={customers} selectedId={creditCustomerId} onSelect={setCreditCustomerId} balances={balances} onCreate={onCreateCustomer} busy={busy}/>
     {creditCustomerId&&<div className="counter-credit-preview"><span>Novo saldo devedor</span>
       <strong>{cash((balances[creditCustomerId]||0)+total)}</strong>
       <small>Compra atual: {cash(total)} · não recebida</small></div>}
@@ -417,7 +436,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
       {splitMethod==='dinheiro'&&<><label htmlFor="counter-split-received">Dinheiro entregue (opcional)</label>
        <input id="counter-split-received" inputMode="decimal" autoComplete="off" disabled={busy}
         placeholder="Em branco = valor exato" value={splitTendered} onChange={e=>setSplitTendered(e.target.value)}/></>}
-      {splitMethod==='conta'&&<CreditCustomerPicker customers={customers} selectedId={creditCustomerId} onSelect={setCreditCustomerId} balances={balances}/>}
+      {splitMethod==='conta'&&<CreditCustomerPicker customers={customers} selectedId={creditCustomerId} onSelect={setCreditCustomerId} balances={balances} onCreate={onCreateCustomer} busy={busy}/>}
       {splitMethod==='pix'&&<PixCodePanel payload={splitPix.payload} error={splitPix.error} amount={(splitPixCents||0)/100}
        verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy}/>}
       <button type="button" className="counter-pay-add" onClick={addSplit}
@@ -880,7 +899,24 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
  }
  const subtotal=cart.reduce((s,x)=>s+x.quantity*x.unit_price,0),total=Math.max(0,subtotal+number(form.delivery_fee)-number(form.discount));
- async function saveSale(payments?:CounterPayment[],creditCustomerId?:string){if(busy)return;
+ const quickCustomerLock=useRef(false);
+ async function createCreditCustomer(rawName:string):Promise<Customer>{
+  const name=rawName.trim().replace(/\s+/g,' ');
+  if(!name||!/\p{L}/u.test(name))throw Error('Informe o nome do cliente.');
+  if(busy||quickCustomerLock.current)throw Error('Aguarde o cadastro em andamento.');
+  quickCustomerLock.current=true;setBusy(true);setCounterPaymentError('');
+  try{
+   const sameName=customers.filter(c=>searchText(c.name||'')===searchText(name));
+   if(sameName.length===1&&sameName[0].active)return sameName[0];
+   if(sameName.length)throw Error('Já existe cadastro com esse nome. Confira os clientes cadastrados ou inativos.');
+   const {data,error}=await sb.from('customers').insert({name,active:true}).select('*').single();
+   if(error)throw error;
+   const customer=data as Customer;
+   setCustomers(prev=>[...prev.filter(c=>c.id!==customer.id),customer]);
+   return customer;
+  }finally{quickCustomerLock.current=false;setBusy(false)}
+ }
+ async function saveSale(payments?:CounterPayment[],creditCustomerId?:string){if(busy||quickCustomerLock.current)return;
   const creditAmount=payments?.filter(p=>p.method==='conta').reduce((sum,p)=>sum+p.amount,0)||0;
   const creditCustomer=creditAmount>0?customers.find(c=>c.id===creditCustomerId&&c.active):undefined;
   if(creditAmount>0&&(!creditCustomer||saleChannel!=='balcao'||editing)){
@@ -1698,7 +1734,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       onClose={()=>{if(!busy){setCounterPaymentOpen(false);counterSearchRef.current?.focus()}}}
       onConfirm={(payments,customerId)=>{void saveSale(payments,customerId)}} busy={busy}
       customers={customers} balances={Object.fromEntries(customers.map(c=>[c.id,creditBalances.filter(x=>x.customer_id===c.id).reduce((sum,x)=>sum+Number(x.balance),0)]))}
-      defaultCustomerId={form.customer_id} pixSettings={settings}
+      defaultCustomerId={form.customer_id} pixSettings={settings} onCreateCustomer={createCreditCustomer}
       externalError={counterPaymentError}/>}
     <div className="counter-bottom-summary">
      <div className="counter-total-panel"><span>Total da venda</span><strong>{cash(total)}</strong>
