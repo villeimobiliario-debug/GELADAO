@@ -341,6 +341,21 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
    onConfirm(splitLines,creditCustomerId||undefined);
   }
  };
+ // A janela Pix precisa receber Enter mesmo se o foco escapar para o caixa.
+ // Captura antes dos atalhos do PDV e ignora repetição de tecla pressionada.
+ const pixConfirmRef=useRef(confirm);
+ useEffect(()=>{pixConfirmRef.current=confirm});
+ useEffect(()=>{
+  if(stage!=='pix')return;
+  const handlePixEnter=(e:KeyboardEvent)=>{
+   if(e.key!=='Enter'||e.isComposing)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(!busy&&!e.repeat)pixConfirmRef.current();
+  };
+  window.addEventListener('keydown',handlePixEnter,true);
+  const frame=window.requestAnimationFrame(()=>{if(!busy)dialogRef.current?.focus()});
+  return()=>{window.cancelAnimationFrame(frame);window.removeEventListener('keydown',handlePixEnter,true)};
+ },[stage,busy,fullPix.payload]);
  const keys=(e:ReactKey<HTMLDivElement>)=>{
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!busy)onClose();return}
   if(e.key==='Tab'){
@@ -368,7 +383,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
   if(stage==='split'&&!splitMethod&&!input&&e.key==='Backspace'&&splitLines.length){
    e.preventDefault();e.stopPropagation();setSplitLines(prev=>prev.slice(0,-1));setError('');return;
   }
-  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopPropagation();confirm()}
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopPropagation();if(!e.repeat)confirm()}
  };
  return <div className="counter-pay-overlay">
   <div className={stage==='pix'?'counter-pay-dialog counter-pay-dialog-pix':'counter-pay-dialog'} role="dialog" aria-modal="true" aria-label="Finalizar venda"
@@ -393,6 +408,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     <h3>Receber via Pix</h3>
     <PixCodePanel payload={fullPix.payload} error={fullPix.error} amount={total}
      verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy} confirmWithEnter/>
+     <button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy||!fullPix.payload}>{busy?'Registrando venda...':'Confirmar Pix recebido · Enter'}</button>
    </section>}
    {stage==='confirm'&&<section className="counter-pay-body counter-pay-ready">
     <h3>{selected?payNames[selected]:''}</h3><p>Pagamento integral de <strong>{cash(total)}</strong></p>
@@ -947,7 +963,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     setCounterPaymentError('Os pagamentos devem somar exatamente o total e usar modalidades diferentes no modo dividido.');return;
    }
   }
-  if(!cart.length){setNotice('Adicione ao menos um produto.');return}
+  if(!cart.length){setNotice('Adicione ao menos um produto.');if(payments)setCounterPaymentError('Adicione ao menos um produto.');return}
   if(!cart.every(l=>l.quantity>0&&Number.isFinite(l.quantity))||![number(effectiveForm.delivery_fee),number(effectiveForm.discount),total].every(Number.isFinite)||number(effectiveForm.discount)<0||number(effectiveForm.discount)>subtotal+(saleChannel==='delivery'?number(effectiveForm.delivery_fee):0)){setNotice('Confira quantidades, descontos e valores.');if(payments)setCounterPaymentError('Desconto inválido ou superior ao valor dos produtos.');return}
   if(effectiveForm.paid&&effectiveForm.payment_method==='nao_informado'){setNotice('Escolha a forma de pagamento.');if(payments)setCounterPaymentError('Selecione a forma de pagamento.');else setCounterError('Selecione a forma de pagamento antes de confirmar.');return}
   if(effectiveForm.paid&&effectiveForm.collect_on_delivery&&saleChannel==='delivery'){setNotice('Escolha entre pagamento recebido e receber na entrega.');return}
