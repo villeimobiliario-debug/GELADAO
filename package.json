@@ -10,7 +10,8 @@
     "test:pix": "node --experimental-strip-types --test scripts/test-pix.mjs",
     "test:auth": "node --experimental-strip-types --test scripts/test-auth-recovery.mjs",
     "test:checkout": "node --experimental-strip-types --test scripts/test-checkout-errors.mjs",
-    "test:stock-negative": "node --test scripts/test-negative-stock.mjs"
+    "test:stock-negative": "node --test scripts/test-negative-stock.mjs",
+    "test:counter-price": "node --experimental-strip-types --test scripts/test-counter-price.mjs"
   },
   "dependencies": {
     "react": "19.2.0",

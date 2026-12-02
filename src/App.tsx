@@ -7,6 +7,7 @@ import {QRCodeSVG} from 'qrcode.react';
 import {buildPixPayload} from './pix';
 import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
 import {checkoutErrorMessage,readableError} from './checkoutErrors';
+import {formatCounterPrice,parseCounterPrice} from './counterPrice';
 
 type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'config';
 type Staff={user_id:string;role:'admin'|'operador';active:boolean;display_name:string};
@@ -53,7 +54,7 @@ type Settings={store_name:string;store_subtitle:string;store_phone:string|null;s
 type CounterDraft={
  form:Form;cart:Line[];editing:Order|null;
  productSearch:string;customerSearch:string;customerChoiceIndex:number;
- counterQty:string;counterChoiceIndex:number;counterLastProductId:string|null;
+ counterQty:string;counterUnitPrice:string;counterChoiceIndex:number;counterLastProductId:string|null;
  counterPendingProductId:string|null;counterSaleFormat:SaleFormat;
  counterChoosingFormat:boolean;customerDetailsOpen:boolean;
 };
@@ -471,7 +472,7 @@ function App(){
  const [saleOpen,setSaleOpen]=useState(false),[saleChannel,setSaleChannel]=useState<'balcao'|'delivery'>('delivery'),[editing,setEditing]=useState<Order|null>(null);
  const [counterSaleFormat,setCounterSaleFormat]=useState<SaleFormat>('unidade'),[counterChoosingFormat,setCounterChoosingFormat]=useState(false);
  const [counterRemoveOpen,setCounterRemoveOpen]=useState(false);
- const [counterQty,setCounterQty]=useState('1'),[counterPaymentError,setCounterPaymentError]=useState(''),[counterError,setCounterError]=useState(''),[counterChoiceIndex,setCounterChoiceIndex]=useState(-1),[counterLastProductId,setCounterLastProductId]=useState<string|null>(null),[counterPendingProductId,setCounterPendingProductId]=useState<string|null>(null),[counterPaymentOpen,setCounterPaymentOpen]=useState(false),[counterClock,setCounterClock]=useState(()=>new Date());
+ const [counterQty,setCounterQty]=useState('1'),[counterUnitPrice,setCounterUnitPrice]=useState(''),[counterPaymentError,setCounterPaymentError]=useState(''),[counterError,setCounterError]=useState(''),[counterChoiceIndex,setCounterChoiceIndex]=useState(-1),[counterLastProductId,setCounterLastProductId]=useState<string|null>(null),[counterPendingProductId,setCounterPendingProductId]=useState<string|null>(null),[counterPaymentOpen,setCounterPaymentOpen]=useState(false),[counterClock,setCounterClock]=useState(()=>new Date());
  const [form,setForm]=useState<Form>(initialForm),[cart,setCart]=useState<Line[]>([]),[productSearch,setProductSearch]=useState(''),[customerSearch,setCustomerSearch]=useState(''),[customerChoiceIndex,setCustomerChoiceIndex]=useState(-1);
  const [newProduct,setNewProduct]=useState(false),[editProduct,setEditProduct]=useState<Product|null>(null);
  const [productForm,setProductForm]=useState({name:'',category_id:'',barcode:'',sku:'',unit:'UN',purchase_price:'0',sale_price:'0',track_stock:false,stock_qty:'0',min_stock:'0',active:true,fardo_enabled:false,units_per_fardo:'12',fardo_sale_price:'0',fardo_barcode:''});
@@ -487,7 +488,7 @@ function App(){
  const [custForm,setCustForm]=useState({name:'',phone:'',street:'',neighborhood:'',house_number:'',complement:''});
  const [catName,setCatName]=useState(''),[catIcon,setCatIcon]=useState('📦');
  const searchRef=useRef<HTMLInputElement>(null);
- const counterSearchRef=useRef<HTMLInputElement>(null),counterQtyRef=useRef<HTMLInputElement>(null),counterFormatRef=useRef<HTMLDivElement>(null),counterCustomerRef=useRef<HTMLInputElement>(null),counterCustomerDetailsRef=useRef<HTMLDetailsElement>(null);
+ const counterSearchRef=useRef<HTMLInputElement>(null),counterQtyRef=useRef<HTMLInputElement>(null),counterPriceRef=useRef<HTMLInputElement>(null),counterFormatRef=useRef<HTMLDivElement>(null),counterCustomerRef=useRef<HTMLInputElement>(null),counterCustomerDetailsRef=useRef<HTMLDetailsElement>(null);
  const pausedCounterRef=useRef<CounterDraft|null>(null);
  const admin=staff?.role==='admin';
  const selectedCategory=typeof selectedProductCategory==='number'
@@ -591,7 +592,7 @@ function App(){
  };
  window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
  },[saleOpen,saleChannel,page,form,cart,editing,staff?.active,busy,newProduct,newCustomer,counterPaymentOpen,counterRemoveOpen,orders,
-     productSearch,customerSearch,customerChoiceIndex,counterQty,counterChoiceIndex,counterLastProductId,counterPendingProductId,counterSaleFormat,counterChoosingFormat]);
+     productSearch,customerSearch,customerChoiceIndex,counterQty,counterUnitPrice,counterChoiceIndex,counterLastProductId,counterPendingProductId,counterSaleFormat,counterChoosingFormat]);
  useEffect(()=>{if(!saleOpen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[saleOpen]);
  useEffect(()=>{if(!saleOpen||saleChannel!=='balcao')return;setCounterClock(new Date());const timer=window.setInterval(()=>setCounterClock(new Date()),1000);return()=>window.clearInterval(timer)},[saleOpen,saleChannel]);
  useEffect(()=>{
@@ -629,13 +630,13 @@ function App(){
  }
  async function requestAccess(){if(!email.trim()||password.length<8){setNotice('Informe e-mail e senha com pelo menos 8 caracteres.');return}setBusy(true);const {error}=await sb.auth.signUp({email:email.trim(),password});setNotice(error?error.message:'Solicitação criada. Confirme o e-mail, se solicitado; um administrador precisará autorizar o perfil.');setBusy(false)}
  async function logout(){await sb.auth.signOut();setStaff(null);setUser(null);setPage('dashboard')}
- function openSale(channel:'balcao'|'delivery'){setCounterRemoveOpen(false);setSaleChannel(channel);setEditing(null);setForm({...initialForm});setCart([]);setProductSearch('');setCustomerSearch('');setCustomerChoiceIndex(-1);setCounterQty('1');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setNotice('');setSaleOpen(true)}
+ function openSale(channel:'balcao'|'delivery'){setCounterRemoveOpen(false);setSaleChannel(channel);setEditing(null);setForm({...initialForm});setCart([]);setProductSearch('');setCustomerSearch('');setCustomerChoiceIndex(-1);setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setNotice('');setSaleOpen(true)}
  function switchCounterToDelivery(){
   if(busy||!saleOpen||saleChannel!=='balcao')return;
   pausedCounterRef.current={
    form:{...form},cart:[...cart],editing,
    productSearch,customerSearch,customerChoiceIndex,
-   counterQty,counterChoiceIndex,counterLastProductId,
+   counterQty,counterUnitPrice,counterChoiceIndex,counterLastProductId,
    counterPendingProductId,counterSaleFormat,counterChoosingFormat,
    customerDetailsOpen:Boolean(counterCustomerDetailsRef.current?.open)
   };
@@ -655,6 +656,7 @@ function App(){
    setCustomerSearch(draft.customerSearch);
    setCustomerChoiceIndex(draft.customerChoiceIndex);
    setCounterQty(draft.counterQty);
+   setCounterUnitPrice(draft.counterUnitPrice);
    setCounterChoiceIndex(draft.counterChoiceIndex);
    setCounterLastProductId(draft.counterLastProductId);
    setCounterPendingProductId(draft.counterPendingProductId);
@@ -716,7 +718,7 @@ function App(){
 async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){setNotice('Venda fiada protegida: confira as compras e recebimentos na aba Fiados.');setPage('fiados');setCreditSelectedCustomer(o.customer_id);return}setLoading(true);try{const {data,error}=await sb.from('order_items').select('*').eq('order_id',o.id);if(error)throw error;
   const lines:Line[]=[];for(const item of data||[]){const p=products.find(v=>v.id===item.product_id);if(p)lines.push({product:p,quantity:Number(item.quantity),unit_price:Number(item.unit_price),sale_format:item.sale_format==='fardo'?'fardo':'unidade',units_per_fardo:Number(item.units_per_fardo||1)})}
   if(lines.length!==(data||[]).length)throw Error('Produto de algum item não está disponível no cadastro.');
-  setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setCounterQty('1');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
+  setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
  }catch(err){showError(err)}finally{setLoading(false)}}
  function addProduct(p:Product,format:SaleFormat='unidade'){
   if(format==='fardo'&&!p.fardo_enabled){setNotice('Produto não configurado para venda de fardos.');return}
@@ -750,11 +752,14 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
   setCounterSaleFormat(scannedFardo?'fardo':'unidade');
   setCounterChoosingFormat(choosing);
   setCounterQty('');
+  setCounterUnitPrice(formatCounterPrice(priceFor(p,scannedFardo?'fardo':'unidade')));
   setCounterChoiceIndex(-1);
   setCounterError('');
   window.requestAnimationFrame(()=>choosing?counterFormatRef.current?.focus():counterQtyRef.current?.focus());
  }
  function chooseCounterFormat(format:SaleFormat){
+  const p=products.find(product=>product.id===counterPendingProductId);
+  if(p)setCounterUnitPrice(formatCounterPrice(priceFor(p,format)));
   setCounterSaleFormat(format);setCounterChoosingFormat(false);setCounterError('');
   window.requestAnimationFrame(()=>counterQtyRef.current?.focus());
  }
@@ -767,14 +772,21 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
    return;
   }
   const format:SaleFormat=p.fardo_enabled?counterSaleFormat:'unidade';
+  const unitPrice=parseCounterPrice(counterUnitPrice);
+  if(unitPrice===null){
+   setCounterError('Informe um preço válido em reais, com até duas casas decimais.');
+   window.requestAnimationFrame(()=>counterPriceRef.current?.focus());
+   return;
+  }
   setCart(lines=>{
    const existing=lines.find(x=>x.product.id===p.id&&x.sale_format===format);
-   return existing?lines.map(x=>x.product.id===p.id&&x.sale_format===format?{...x,quantity:x.quantity+qty}:x):
-    [...lines,{product:p,quantity:qty,unit_price:priceFor(p,format),sale_format:format,units_per_fardo:format==='fardo'?p.units_per_fardo:1}]
+   return existing?lines.map(x=>x.product.id===p.id&&x.sale_format===format?
+    {...x,quantity:x.quantity+qty,unit_price:unitPrice}:x):
+    [...lines,{product:p,quantity:qty,unit_price:unitPrice,sale_format:format,units_per_fardo:format==='fardo'?p.units_per_fardo:1}]
   });
   setCounterLastProductId(p.id);setCounterPendingProductId(null);
   setCounterChoosingFormat(false);
-  setProductSearch('');setCounterQty('1');setCounterChoiceIndex(-1);setCounterError('');
+  setProductSearch('');setCounterQty('1');setCounterUnitPrice('');setCounterChoiceIndex(-1);setCounterError('');
   window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
  }
  const subtotal=cart.reduce((s,x)=>s+x.quantity*x.unit_price,0),total=Math.max(0,subtotal+number(form.delivery_fee)-number(form.discount));
@@ -813,7 +825,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
     const{data,error}=await sb.from('customers').insert({name:effectiveForm.customer_name.trim()||null,phone:effectiveForm.customer_phone.trim()||null,street:effectiveForm.street||null,neighborhood:effectiveForm.neighborhood||null,house_number:effectiveForm.house_number||null,complement:effectiveForm.complement||null}).select('id').single();
     if(error)throw error;customerId=data.id;
    }
-   const payload={channel:saleChannel,customer_id:customerId,customer_name:effectiveForm.customer_name,customer_phone:effectiveForm.customer_phone,street:effectiveForm.street,neighborhood:effectiveForm.neighborhood,house_number:effectiveForm.house_number,complement:effectiveForm.complement,note:effectiveForm.note,delivery_fee:saleChannel==='balcao'?0:number(effectiveForm.delivery_fee),discount:number(effectiveForm.discount),payment_method:effectiveForm.payment_method,paid:effectiveForm.paid,collect_on_delivery:saleChannel==='delivery'&&effectiveForm.collect_on_delivery,delivery_collection_amount:saleChannel==='delivery'&&effectiveForm.collect_on_delivery&&effectiveForm.delivery_collection_amount.trim()?number(effectiveForm.delivery_collection_amount):null,request_id:editing?undefined:requestId.current,items:cart.map(l=>({product_id:l.product.id,quantity:l.quantity,sale_format:l.sale_format,...(admin?{unit_price:l.unit_price}:{})}))};
+   const payload={channel:saleChannel,customer_id:customerId,customer_name:effectiveForm.customer_name,customer_phone:effectiveForm.customer_phone,street:effectiveForm.street,neighborhood:effectiveForm.neighborhood,house_number:effectiveForm.house_number,complement:effectiveForm.complement,note:effectiveForm.note,delivery_fee:saleChannel==='balcao'?0:number(effectiveForm.delivery_fee),discount:number(effectiveForm.discount),payment_method:effectiveForm.payment_method,paid:effectiveForm.paid,collect_on_delivery:saleChannel==='delivery'&&effectiveForm.collect_on_delivery,delivery_collection_amount:saleChannel==='delivery'&&effectiveForm.collect_on_delivery&&effectiveForm.delivery_collection_amount.trim()?number(effectiveForm.delivery_collection_amount):null,request_id:editing?undefined:requestId.current,items:cart.map(l=>({product_id:l.product.id,quantity:l.quantity,sale_format:l.sale_format,...((admin||saleChannel==='balcao')?{unit_price:l.unit_price}:{})}))};
    const args={p_data:payload,p_order_id:editing?.id||null,p_expected_version:editing?.version||null};
    const payPayload=payments?.filter(p=>p.method!=='conta').map(p=>({
      method:p.method,amount:p.amount.toFixed(2),
@@ -1051,6 +1063,8 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
  const counterPendingProduct=counterPendingProductId?products.find(p=>p.id===counterPendingProductId&&p.active):undefined;
  const counterPreview=counterPendingProduct||counterSelected||products.find(p=>p.id===counterLastProductId);
  const counterPreviewQty=Math.max(1,Number(counterQty)||1);
+ const counterPreviewPrice=counterPendingProduct?parseCounterPrice(counterUnitPrice)
+  :counterPreview?priceFor(counterPreview,counterPreview.fardo_enabled?counterSaleFormat:'unidade'):0;
  const counterLastOrder=activeOrders.find(o=>o.channel==='balcao');
  const customerSearchTerm=customerSearch.trim().toLowerCase();
  const customerSearchDigits=customerSearchTerm.replace(/\D/g,'');
@@ -1453,7 +1467,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
        
        <input id="counter-search" autoFocus ref={counterSearchRef} autoComplete="off" placeholder="Código ou nome do produto"
         value={productSearch}
-        onChange={e=>{setProductSearch(e.target.value);setCounterPendingProductId(null);setCounterChoiceIndex(-1);setCounterError('')}}
+        onChange={e=>{setProductSearch(e.target.value);setCounterPendingProductId(null);setCounterUnitPrice('');setCounterChoiceIndex(-1);setCounterError('')}}
         onKeyDown={e=>{
          if(e.key==='ArrowDown'&&counterMatches.length){e.preventDefault();setCounterChoiceIndex(i=>Math.min(i+1,counterMatches.length-1));return}
          if(e.key==='ArrowUp'&&counterMatches.length){e.preventDefault();setCounterChoiceIndex(i=>Math.max(0,i-1));return}
@@ -1497,8 +1511,18 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
         <input id="counter-qty" ref={counterQtyRef} type="number" min="1" max="100000" step="1" placeholder="1" value={counterQty} disabled={counterChoosingFormat} onChange={e=>setCounterQty(e.target.value)}
          onKeyDown={e=>{if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();e.stopPropagation();if(counterPendingProduct)addCounterProduct(counterPendingProduct);else if(counterSelected)prepareCounterQuantity(counterSelected);else counterSearchRef.current?.focus()}}}/>
        </label>
-       <label>Preço {counterSaleFormat==='fardo'?'por fardo':'unitário'}<input readOnly value={counterPreview?cash(priceFor(counterPreview,counterPreview.fardo_enabled?counterSaleFormat:'unidade')):cash(0)} tabIndex={-1}/></label>
-       <label>Total do item<input readOnly value={counterPreview?cash(priceFor(counterPreview,counterPreview.fardo_enabled?counterSaleFormat:'unidade')*counterPreviewQty):cash(0)} tabIndex={-1}/></label>
+       <label>Preço {counterSaleFormat==='fardo'?'por fardo':'unitário'}
+        <input id="counter-unit-price" ref={counterPriceRef} type="text" inputMode="decimal" autoComplete="off"
+         className="counter-editable-price" aria-label="Preço de venda deste item"
+         readOnly={!counterPendingProduct||counterChoosingFormat}
+         tabIndex={counterPendingProduct&&!counterChoosingFormat?0:-1}
+         value={counterPendingProduct?counterUnitPrice:counterPreview?cash(priceFor(counterPreview,counterPreview.fardo_enabled?counterSaleFormat:'unidade')):cash(0)}
+         onChange={e=>{if(counterPendingProduct){setCounterUnitPrice(e.target.value);setCounterError('')}}}
+         onFocus={e=>{if(counterPendingProduct)e.currentTarget.select()}}
+         onBlur={()=>{const price=parseCounterPrice(counterUnitPrice);if(price!==null&&counterPendingProduct)setCounterUnitPrice(formatCounterPrice(price))}}
+         onKeyDown={e=>{if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();e.stopPropagation();if(counterPendingProduct)addCounterProduct(counterPendingProduct)}}}/>
+       </label>
+       <label>Total do item<input readOnly value={counterPreviewPrice===null?'—':cash(counterPreviewPrice*counterPreviewQty)} tabIndex={-1}/></label>
       </div>
       <button type="button" className="counter-add" disabled={!counterPendingProduct&&!counterSelected} onClick={()=>{if(counterPendingProduct)addCounterProduct(counterPendingProduct);else if(counterSelected)prepareCounterQuantity(counterSelected)}}>{counterPendingProduct?'+ Adicionar ao resumo':'Selecionar produto'} <span>Enter</span></button>
       <details className="counter-more" ref={counterCustomerDetailsRef}>
