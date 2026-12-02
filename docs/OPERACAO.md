@@ -158,3 +158,14 @@ solicitar outro link, mas não consegue alterar as configurações do Auth via f
 - O saldo negativo é **pendência de mercadoria**, não venda fictícia. Ajustes de inventário continuam exigindo motivo, e **somente administradores** lançam entradas.
 - A alteração de banco é feita em `supabase/permitir-venda-estoque-negativo.sql` e não corrige saldos antigos nem realiza vendas ao aplicar.
 - Para testar no aplicativo publicado após deploy: selecionar produto ativo com estoque zero no Balcão, finalizar no cartão; o cupom e a próxima venda devem seguir normalmente. Conferir -1 no Estoque. Cadastrar entrada e conferir recomposição. Repetir com venda de fardo e no Delivery.
+
+## Preço unitário editável durante a venda do Balcão
+- O campo **Preço unitário / Preço por fardo** na área de inclusão de produtos agora é editável diretamente, sem novo botão, lápis ou menu.
+- Ao escolher um produto, o valor do campo começa sempre no **preço cadastrado**. Ao escolher Fardo, muda automaticamente para o preço cadastrado do fardo; ao escolher Unidade, volta para o preço cadastrado por unidade.
+- O operador continua podendo confirmar a quantidade com Enter, adicionando imediatamente com o preço padrão. Se quiser alterar o valor, basta pressionar **Tab a partir de Quantidade** ou tocar no próprio campo **Preço**, digitar o valor em reais (vírgula ou ponto, até duas casas decimais) e pressionar **Enter** para adicionar.
+- O campo **Total do item** atualiza o cálculo conforme quantidade e preço digitado. Preço vazio, negativo ou acima do limite não é aceito; o produto não é adicionado até corrigir.
+- O preço especial é aplicado **somente à linha da venda**, refletido no resumo, total, pagamento, histórico, cupom e custo/lucro calculado pelo servidor. **Não altera o preço do cadastro do produto**.
+- Se o mesmo produto e apresentação forem adicionados mais de uma vez, a linha será consolidada, somando quantidades e adotando o **último preço informado** para toda a linha, pois o banco não aceita duas linhas com mesmo produto e apresentação.
+- Para autorizar operadores do caixa, a função `save_order` passa a aceitar preço manual para **pessoas autenticadas como funcionários somente no canal Balcão**, mantendo exigência de administrador para edição de preço no Delivery.
+- O rascunho de venda pausada ao alternar Balcão ↔ Delivery também guarda o preço que estava sendo digitado.
+- Não inclui novos botões e não altera pagamentos, estoque, autenticação ou preços de produtos existentes. Para disponibilizar a função completa, aplicar `supabase/preco-editavel-pdv-balcao.sql` e publicar frontend no Cloudflare.
