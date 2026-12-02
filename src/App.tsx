@@ -1749,7 +1749,7 @@ async function editSale(o:Order){if(creditBalances.some(x=>x.order_id===o.id)){s
       <h3><span className="delivery-step-number">2</span> Produtos <small>busque e confirme com Enter</small></h3>
       <label className="delivery-input-caption" htmlFor="product-search">Nome ou código do produto</label>
       <div className="delivery-product-search-wrap">
-       <input ref={searchRef} id="product-search" type="search" autoComplete="off"
+       <input ref={searchRef} id="product-search" data-nav type="search" autoComplete="off"
         placeholder="Buscar produto · Enter seleciona" value={productSearch}
         onChange={e=>{setProductSearch(e.target.value);setDeliveryChoiceIndex(-1);setDeliveryPendingProductId(null);setDeliveryChoosingFormat(false);setDeliveryError('')}}
         onKeyDown={e=>{
