@@ -82,9 +82,10 @@ function paymentCents(input:string):number|null{
  return Number.isSafeInteger(result)&&result>=0&&result<=99999999?result:null;
 }
 
-function CreditCustomerPicker({customers,selectedId,onSelect,balances,onCreate,busy}:{
+function CreditCustomerPicker({customers,selectedId,onSelect,balances,onCreate,busy,onCreateAndFinish}:{
  customers:Customer[];selectedId:string|null;onSelect:(id:string|null)=>void;balances:Record<string,number>;
  onCreate:(name:string)=>Promise<Customer>;busy:boolean;
+ onCreateAndFinish?:(name:string)=>Promise<void>;
 }){
  const [search,setSearch]=useState('');
  const [highlight,setHighlight]=useState(0);
@@ -105,7 +106,7 @@ function CreditCustomerPicker({customers,selectedId,onSelect,balances,onCreate,b
  const create=async()=>{
   if(busy||creatingRef.current||!canCreate)return;
   creatingRef.current=true;setCreateError('');
-  try{choose(await onCreate(newName))}
+  try{if(onCreateAndFinish)await onCreateAndFinish(newName);else choose(await onCreate(newName))}
   catch(err){setCreateError(readableError(err))}
   finally{creatingRef.current=false}
  };
@@ -138,7 +139,7 @@ function CreditCustomerPicker({customers,selectedId,onSelect,balances,onCreate,b
     </button>)}
     {!matches.length&&(canCreate?<button type="button" role="option" aria-selected="true" className="selected" disabled={busy}
      onClick={()=>void create()} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();void create()}}}>
-     <span><strong>{busy?'Cadastrando...':'Cadastrar '+newName}</strong><small>Novo cliente · Enter para cadastrar e selecionar</small></span><span>+ Novo</span>
+     <span><strong>{busy?'Cadastrando...':'Cadastrar '+newName}</strong><small>{onCreateAndFinish?'Novo cliente · Enter cadastra e finaliza a venda':'Novo cliente · Enter para cadastrar e selecionar'}</small></span><span>+ Novo</span>
     </button>:<p>Nenhum cliente encontrado. Digite o nome para cadastrar.</p>)}
    </div>}
    {createError&&<p role="alert" className="counter-pay-error">{createError}</p>}
@@ -239,7 +240,7 @@ function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy,confi
 
 function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfirm,busy,externalError,customers,balances,defaultCustomerId,pixSettings,onCreateCustomer}:{
  total:number;discount:string;onDiscountChange:(value:string)=>void;onClose:()=>void;
- onConfirm:(lines:CounterPayment[],customerId?:string)=>void;busy:boolean;externalError:string;
+ onConfirm:(lines:CounterPayment[],customerId?:string,newCustomerName?:string)=>Promise<void>;busy:boolean;externalError:string;
  customers:Customer[];balances:Record<string,number>;defaultCustomerId:string;pixSettings:Settings;
  onCreateCustomer:(name:string)=>Promise<Customer>;
 }){
@@ -401,8 +402,11 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
    </section>}
    {stage==='account'&&<section className="counter-pay-body counter-pay-account">
     <h3>Conta · Anotar fiado</h3>
-    <p className="counter-pay-hint">Digite o nome ou telefone e pressione Enter para selecionar. Se o nome não existir, Enter cadastra o cliente. Pressione Enter novamente para anotar a venda no fiado.</p>
-    <CreditCustomerPicker customers={customers} selectedId={creditCustomerId} onSelect={setCreditCustomerId} balances={balances} onCreate={onCreateCustomer} busy={busy}/>
+    <p className="counter-pay-hint">Digite o nome ou telefone e pressione Enter para selecionar. Se o nome não existir, um único Enter cadastra o cliente e finaliza a venda fiada. Para clientes existentes, selecione e confirme normalmente.</p>
+    <CreditCustomerPicker customers={customers} selectedId={creditCustomerId} onSelect={setCreditCustomerId} balances={balances} onCreate={onCreateCustomer} busy={busy} onCreateAndFinish={async name=>{
+      if(!Number.isFinite(total)||totalCents<=0||totalCents>99999999){setError('Confira o total da venda.');return}
+      setError('');await onConfirm([{method:'conta',amount:totalCents/100,tendered_amount:null}],undefined,name);
+     }}/>
     {creditCustomerId&&<div className="counter-credit-preview"><span>Novo saldo devedor</span>
       <strong>{cash((balances[creditCustomerId]||0)+total)}</strong>
       <small>Compra atual: {cash(total)} · não recebida</small></div>}
@@ -916,10 +920,12 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    return customer;
   }finally{quickCustomerLock.current=false;setBusy(false)}
  }
- async function saveSale(payments?:CounterPayment[],creditCustomerId?:string){if(busy||quickCustomerLock.current)return;
+ const saveSaleLock=useRef(false);
+ async function saveSale(payments?:CounterPayment[],creditCustomerId?:string,newCustomerName?:string){if(busy||quickCustomerLock.current||saveSaleLock.current)return;
   const creditAmount=payments?.filter(p=>p.method==='conta').reduce((sum,p)=>sum+p.amount,0)||0;
   const creditCustomer=creditAmount>0?customers.find(c=>c.id===creditCustomerId&&c.active):undefined;
-  if(creditAmount>0&&(!creditCustomer||saleChannel!=='balcao'||editing)){
+  const quickName=creditAmount>0&&!creditCustomer?(newCustomerName||'').trim().replace(/\s+/g,' '):'';
+  if(creditAmount>0&&((!creditCustomer&&!/\p{L}/u.test(quickName))||saleChannel!=='balcao'||editing)){
    setCounterPaymentError('Fiado exige cliente cadastrado ativo e uma nova venda de balcão.');return;
   }
   if(saleChannel==='balcao'&&!payments){
@@ -927,9 +933,10 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    setCounterPaymentError('');setCounterPaymentOpen(true);return;
   }
   const effectiveForm=payments?{...form,
-    customer_id:creditCustomer?.id||form.customer_id,
-    customer_name:creditCustomer?(creditCustomer.name||''):form.customer_name,
-    customer_phone:creditCustomer?(creditCustomer.phone||''):form.customer_phone,
+    customer_id:quickName?'':creditCustomer?.id||form.customer_id,
+    customer_name:quickName||(creditCustomer?(creditCustomer.name||''):form.customer_name),
+    customer_phone:quickName?'':creditCustomer?(creditCustomer.phone||''):form.customer_phone,
+    ...(quickName?{street:'',neighborhood:'',house_number:'',complement:''}:{}),
     payment_method:creditAmount>0?(payments.length===1?'conta':'misto'):(payments.length>1?'misto':payments[0]?.method||'nao_informado'),
     paid:creditAmount===0}:form;
   if(payments){
@@ -945,8 +952,19 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   if(effectiveForm.paid&&effectiveForm.payment_method==='nao_informado'){setNotice('Escolha a forma de pagamento.');if(payments)setCounterPaymentError('Selecione a forma de pagamento.');else setCounterError('Selecione a forma de pagamento antes de confirmar.');return}
   if(effectiveForm.paid&&effectiveForm.collect_on_delivery&&saleChannel==='delivery'){setNotice('Escolha entre pagamento recebido e receber na entrega.');return}
   if(saleChannel==='delivery'&&effectiveForm.collect_on_delivery&&effectiveForm.delivery_collection_amount.trim()&&(!Number.isFinite(number(effectiveForm.delivery_collection_amount))||number(effectiveForm.delivery_collection_amount)<=0||number(effectiveForm.delivery_collection_amount)>999999.99)){setNotice('Informe um valor válido para receber na entrega, ou deixe o campo vazio para cobrar o total.');return}
-  setBusy(true);try{
+  saveSaleLock.current=true;setBusy(true);try{
    let customerId=effectiveForm.customer_id||null;
+   if(quickName){
+    const sameName=customers.filter(c=>searchText(c.name||'')===searchText(quickName));
+    if(sameName.length===1&&sameName[0].active){customerId=sameName[0].id;effectiveForm.customer_name=sameName[0].name||quickName;effectiveForm.customer_phone=sameName[0].phone||''}
+    else if(sameName.length)throw Error('Já existe cadastro com esse nome. Confira os clientes cadastrados ou inativos.');
+    else{
+     const {data,error}=await sb.from('customers').insert({name:quickName,active:true}).select('*').single();
+     if(error)throw error;
+     const customer=data as Customer;customerId=customer.id;
+     setCustomers(prev=>[...prev.filter(c=>c.id!==customer.id),customer]);
+    }
+   }
    if(!customerId&&(effectiveForm.customer_name.trim()||effectiveForm.customer_phone.trim())){
     const{data,error}=await sb.from('customers').insert({name:effectiveForm.customer_name.trim()||null,phone:effectiveForm.customer_phone.trim()||null,street:effectiveForm.street||null,neighborhood:effectiveForm.neighborhood||null,house_number:effectiveForm.house_number||null,complement:effectiveForm.complement||null}).select('id').single();
     if(error)throw error;customerId=data.id;
@@ -986,7 +1004,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     }
    }
    if(saleChannel==='balcao')window.requestAnimationFrame(()=>counterSearchRef.current?.focus());
-  }catch(err){if(payments){setCounterPaymentError(checkoutErrorMessage(err))}else showError(err)}finally{setBusy(false)}}
+  }catch(err){if(payments){setCounterPaymentError(checkoutErrorMessage(err))}else showError(err)}finally{saveSaleLock.current=false;setBusy(false)}}
  const requestId=useRef(crypto.randomUUID());
  async function advance(o:Order){try{const {error}=await sb.rpc('advance_delivery',{p_order_id:o.id,p_expected_version:o.version});if(error)throw error;await refresh()}catch(err){showError(err)}}
  async function returnToOrders(o:Order){
@@ -1732,7 +1750,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       total={total} discount={form.discount}
       onDiscountChange={value=>{updateForm('discount',value);setCounterPaymentError('')}}
       onClose={()=>{if(!busy){setCounterPaymentOpen(false);counterSearchRef.current?.focus()}}}
-      onConfirm={(payments,customerId)=>{void saveSale(payments,customerId)}} busy={busy}
+      onConfirm={(payments,customerId,newCustomerName)=>saveSale(payments,customerId,newCustomerName)} busy={busy}
       customers={customers} balances={Object.fromEntries(customers.map(c=>[c.id,creditBalances.filter(x=>x.customer_id===c.id).reduce((sum,x)=>sum+Number(x.balance),0)]))}
       defaultCustomerId={form.customer_id} pixSettings={settings} onCreateCustomer={createCreditCustomer}
       externalError={counterPaymentError}/>}
