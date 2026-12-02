@@ -14,7 +14,7 @@ test('delivery continua com acesso rápido de teclado e campo de cliente inicial
 test('selecionar produto abre escolha de unidade/fardo e depois quantidade',()=>{
  assert.match(app,/function prepareDeliveryProduct\(p:Product,format\?:SaleFormat\)/);
  assert.match(app,/setDeliveryChoosingFormat\(Boolean\(p\.fardo_enabled&&!format\)\)/);
- assert.match(app,/if\(e\.key==='1'\|\|e\.key==='2'\|\|e\.key==='Enter'\)/);
+ assert.ok(app.includes("if(e.key==='1'||e.key==='2'||(e.key==='Enter'&&!e.ctrlKey))"));
  assert.match(app,/id="delivery-qty"/);
  assert.match(app,/function confirmDeliveryQuantity\(\)/);
  assert.match(app,/addProduct\(product,deliverySaleFormat,qty\)/);
