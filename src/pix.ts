@@ -76,7 +76,8 @@ function crc16(payload:string):string{
 }
 
 /** amountCents is an integer amount, e.g. R$ 47,90 -> 4790. */
-export function buildPixPayload(settings:PixData,amountCents:number):string{
+export function buildPixPayload(settings:PixData,amountCents:number,txid='***'):string{
+ if(txid!=='***'&&!/^[A-Za-z0-9]{1,25}$/.test(txid))throw new Error('Identificador Pix inválido.');
  if(!Number.isSafeInteger(amountCents)||amountCents<1||amountCents>99999999)throw new Error('Valor Pix inválido.');
  const key=normalizePixKey(settings.pix_key||'',settings.pix_key_type||'auto');
  const receiver=normalizeLabel(settings.pix_receiver||'',25,'O nome');
@@ -86,6 +87,6 @@ export function buildPixPayload(settings:PixData,amountCents:number):string{
   field('26',merchant)+field('52','0000')+field('53','986')+
   field('54',(amountCents/100).toFixed(2))+field('58','BR')+
   field('59',receiver)+field('60',city)+
-  field('62',field('05','***'))+'6304';
+  field('62',field('05',txid))+'6304';
  return raw+crc16(raw);
 }
