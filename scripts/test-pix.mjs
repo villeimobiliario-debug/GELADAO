@@ -60,3 +60,16 @@ test('dados inválidos impedem gerar QR de pagamento',()=>{
  assert.throws(()=>buildPixPayload(settings,0),/Valor Pix inválido/);
  assert.throws(()=>buildPixPayload({...settings,pix_key:''},4790),/Cadastre a chave Pix/);
 });
+
+
+test('QR estático aceita TXID exclusivo e recalcula CRC',()=>{
+ const txid='GABCDEF012345678900000200';
+ const raw=buildPixPayload(settings,200,txid);
+ const top=parseTLV(raw);
+ assert.equal(parseTLV(top.get('62')).get('05'),txid);
+ assert.equal(top.get('54'),'2.00');
+ assert.equal(top.get('63'),calculateCRC(raw.slice(0,-4)));
+ assert.equal(parseTLV(parseTLV(buildPixPayload(settings,200)).get('62')).get('05'),'***');
+ assert.throws(()=>buildPixPayload(settings,200,'ABC-DEF'),/Identificador Pix inválido/);
+ assert.throws(()=>buildPixPayload(settings,200,'A'.repeat(26)),/Identificador Pix inválido/);
+});
