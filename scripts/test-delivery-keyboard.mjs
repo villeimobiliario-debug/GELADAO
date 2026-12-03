@@ -64,3 +64,11 @@ test('nova venda Delivery permanece aberta somente após confirmação do banco'
  assert.match(app,/const input=deliveryCustomerRef\.current;\s*if\(input&&input\.isConnected\)\{\s*input\.focus\(\);\s*nextDeliveryFocus\.current=false/);
  assert.match(app,/if\(o\.channel==='delivery'&&deliveryCustomerRef\.current\?\.isConnected/);
 });
+
+test('F2 alterna Balcão para Delivery sem descartar a venda',()=>{
+ assert.match(app,/if\(\(e\.key==='F2'\|\|e\.key==='F9'\)&&saleOpen&&saleChannel==='balcao'/);
+ assert.match(app,/function switchCounterToDelivery\(\)\{[\s\S]*?openSale\('delivery'\)/);
+ assert.match(app,/function openSale\(channel:[\s\S]*?if\(saleOpen\)pauseSale\(\)/);
+ assert.match(app,/<kbd>F2<\/kbd> Abrir Delivery/);
+ assert.doesNotMatch(app,/<kbd>F2<\/kbd> Nova venda/);
+});
