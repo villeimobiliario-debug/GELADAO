@@ -701,9 +701,9 @@ function App(){
  useEffect(()=>{if(staff?.active)void refresh()},[staff?.active,refresh]);
  useEffect(()=>{if(!staff?.active)return;
  const key=(e:KeyboardEvent)=>{
-  // F9 alterna diretamente do Balcão para uma nova venda Delivery,
+  // F2 (e F9 legado) alterna diretamente do Balcão para o Delivery,
   // mantendo a venda incompleta de Balcão pausada.
-  if(e.key==='F9'&&saleOpen&&saleChannel==='balcao'&&!newProduct&&!newCustomer){
+  if((e.key==='F2'||e.key==='F9')&&saleOpen&&saleChannel==='balcao'&&!newProduct&&!newCustomer&&!counterPaymentOpen&&!counterRemoveOpen){
    e.preventDefault();e.stopPropagation();
    switchCounterToDelivery();
    return;
@@ -730,8 +730,7 @@ function App(){
   }
   if(e.key==='F2'&&!newProduct&&!newCustomer&&!counterPaymentOpen){
    e.preventDefault();
-   if(saleOpen&&saleChannel==='balcao')startFreshCounter();
-   else if(!saleOpen)openSale(page==='balcao'?'balcao':'delivery');
+   if(!saleOpen)openSale('delivery');
    return;
   }
   if(!saleOpen)return;
@@ -1793,7 +1792,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     </div>
     <div className="counter-main">
      <section className="counter-terminal">
-      <button className="counter-mobile-delivery" type="button" onClick={switchCounterToDelivery}>▥ Abrir PDV Delivery <span>F9</span></button>
+      <button className="counter-mobile-delivery" type="button" onClick={switchCounterToDelivery}>▥ Abrir PDV Delivery <span>F2</span></button>
       <label className="counter-search-label" htmlFor="counter-search">Buscar produto</label>
       <div className="counter-search-wrap">
        
@@ -1913,8 +1912,8 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     </div>
     <footer className="counter-shortcuts">
      <button type="button" onClick={()=>{setCounterPaymentOpen(false);counterSearchRef.current?.focus()}}><kbd>F1</kbd> Adicionar produto</button>
-     <button type="button" onClick={startFreshCounter}><kbd>F2</kbd> Nova venda</button>
-     <button type="button" onClick={switchCounterToDelivery} title="Abrir nova venda Delivery e pausar a venda de balcão"><kbd>F9</kbd> Abrir Delivery</button>
+     <button type="button" onClick={startFreshCounter}>Nova venda</button>
+     <button type="button" onClick={switchCounterToDelivery} title="Abrir nova venda Delivery e pausar a venda de balcão"><kbd>F2</kbd> Abrir Delivery</button>
      <button type="button" onClick={()=>counterSearchRef.current?.focus()}><kbd>F3</kbd> Consultar produto</button>
      <button type="button" onClick={()=>counterSearchRef.current?.focus()}><kbd>F4</kbd> Código</button>
      <button type="button" onClick={()=>{if(!cart.length){setNotice('Adicione um produto primeiro.');return}setCounterPaymentError('');setCounterPaymentOpen(true)}}><kbd>End</kbd> Pagamento</button>
