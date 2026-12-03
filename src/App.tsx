@@ -630,6 +630,27 @@ function App(){
  });
  const uncategorizedProducts=products.filter(product=>
   product.active&&(product.category_id===null||!cats.some(category=>category.id===product.category_id)));
+ const categoryMargins=useMemo(()=>{
+  const known=new Set(cats.map(c=>c.id));
+  const totals=new Map<number|'uncategorized',{sum:number;count:number}>();
+  for(const p of products){
+   if(!p.active)continue;
+   const cost=Number(p.purchase_price),sale=Number(p.sale_price);
+   if(!Number.isFinite(cost)||!Number.isFinite(sale)||cost<=0||sale<=0)continue;
+   const key=p.category_id!==null&&known.has(p.category_id)?p.category_id:'uncategorized';
+   const entry=totals.get(key)||{sum:0,count:0};
+   entry.sum+=(sale-cost)/sale*100;entry.count++;
+   totals.set(key,entry);
+  }
+  return totals;
+ },[products,cats]);
+ const categoryMarginBadge=(key:number|'uncategorized')=>{
+  const entry=categoryMargins.get(key);
+  const margin=entry?entry.sum/entry.count:null;
+  const label=margin===null?'—':margin.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+  const description=entry?'Margem bruta média: '+label+' · '+entry.count+' produtos com custo e venda válidos. Média simples por produto, antes de taxas e despesas.':'Margem média indisponível: cadastre os preços de compra e venda.';
+  return <span className={'product-category-margin'+(margin===null?' is-unknown':margin<0?' is-negative':margin===0?' is-zero':'')} title={description} aria-label={description}>{label}</span>;
+ };
  const showError=(error:unknown)=>setNotice(readableError(error));
  const updateForm=(key:keyof Form,value:string|boolean)=>setForm(f=>({...f,[key]:value}));
  const loadStaff=useCallback(async(id:string)=>{const{data,error}=await sb.from('staff_profiles').select('user_id,role,active,display_name').eq('user_id',id).maybeSingle();if(error)showError(error.message);setStaff((data||null) as Staff|null)},[]);
@@ -1555,7 +1576,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       onClick={()=>{setSelectedProductCategory(category.id);setQuery('');setShowArchivedProducts(false)}}>
       <span className="product-category-icon" aria-hidden="true">{categorySymbol(category)}</span>
       <span className="product-category-info">
-       <strong>{category.name}</strong>
+       <span className="product-category-name-line"><strong>{category.name}</strong>{categoryMarginBadge(category.id)}</span>
        <small>{products.filter(product=>product.category_id===category.id&&product.active).length} produtos{!category.active?' · Categoria inativa':''}</small>
       </span>
       <span className="product-category-chevron" aria-hidden="true">›</span>
@@ -1568,7 +1589,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
      setSelectedProductCategory('uncategorized');setQuery('');setShowArchivedProducts(false);
     }}>
      <span className="product-category-icon" aria-hidden="true">📦</span>
-     <span className="product-category-info"><strong>Sem categoria</strong>
+     <span className="product-category-info"><span className="product-category-name-line"><strong>Sem categoria</strong>{categoryMarginBadge('uncategorized')}</span>
       <small>{uncategorizedProducts.length} produtos</small>
      </span>
      <span className="product-category-chevron" aria-hidden="true">›</span>
