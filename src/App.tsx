@@ -3,6 +3,7 @@ import type {KeyboardEvent as ReactKey,FormEvent} from 'react';
 import type {User} from '@supabase/supabase-js';
 import {supabase as sb} from './supabase';
 import StockPage from './StockPage';
+import Dashboard from './Dashboard';
 import {QRCodeSVG} from 'qrcode.react';
 import {buildPixPayload} from './pix';
 import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
@@ -66,8 +67,8 @@ const initialForm:Form={customer_id:'',customer_name:'',customer_phone:'',street
 const paymentLabels:{[key:string]:string}={nao_informado:'Não informado',dinheiro:'Dinheiro',pix:'Pix',cartao:'Cartão',misto:'Misto',conta:'Conta / Fiado'};
 const cash=(n:number)=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const fmt=(iso:string)=>new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'});
-const day=(iso:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso));
-const shortDay=(d:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+
+
 const number=(s:string)=>Number(String(s||0).trim().replace(',','.'));
 const escapeHtml=(x:unknown)=>String(x??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]||a));
 function newForm(c?:Customer):Form{return {...initialForm,customer_id:c?.id||'',customer_name:c?.name||'',customer_phone:c?.phone||'',street:c?.street||'',neighborhood:c?.neighborhood||'',house_number:c?.house_number||'',complement:c?.complement||''}}
@@ -564,7 +565,7 @@ function App(){
  const [creditOrderItems,setCreditOrderItems]=useState<CreditOrderItem[]>([]),[creditOrderId,setCreditOrderId]=useState<string|null>(null),[creditItemsLoading,setCreditItemsLoading]=useState(false);
  const creditPaymentRequestId=useRef(crypto.randomUUID());
  const [settings,setSettings]=useState<Settings>({store_name:'GELADÃO',store_subtitle:'Distribuidora de Bebidas',store_phone:'',store_address:'',receipt_footer:'Obrigado pela preferência!',auto_print:false,pix_key:'',pix_receiver:'',pix_city:'',pix_key_type:'auto'});
- const [period,setPeriod]=useState('hoje'),[start,setStart]=useState(''),[end,setEnd]=useState('');
+ const [dashboardRevision,setDashboardRevision]=useState(0);
  const [query,setQuery]=useState(''),[customerQuery,setCustomerQuery]=useState(''),[orderQuery,setOrderQuery]=useState('');
  const [showArchivedProducts,setShowArchivedProducts]=useState(false);
  const [selectedProductCategory,setSelectedProductCategory]=useState<number|'uncategorized'|null>(null);
@@ -670,6 +671,7 @@ function App(){
   setCats((a.data||[]) as Cat[]);setProducts((b.data||[]) as Product[]);setCustomers((c.data||[]) as Customer[]);setOrders((d.data||[]) as Order[]);setStaffMembers((f.data||[]) as Staff[]);
   setCreditBalances((g.data||[]) as CreditBalance[]);setCreditReceipts((h.data||[]) as CreditReceipt[]);setCreditAllocations((i.data||[]) as CreditAllocation[]);
   if(e.data)setSettings(e.data as Settings);
+  setDashboardRevision(v=>v+1);
   if((d.data||[]).length>=5000)setNotice('Relatórios limitados aos últimos 5.000 pedidos. Consulte um administrador para exportação completa.');
  }catch(err){showError(err)}finally{setLoading(false)}},[]);
  useEffect(()=>{
@@ -1305,7 +1307,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
  const chosenCredit=creditByCustomer.find(row=>row.customer.id===creditSelectedCustomer);
  const chosenCreditSales=creditBalances.filter(row=>row.customer_id===creditSelectedCustomer);
  const chosenCreditReceipts=creditReceipts.filter(row=>row.customer_id===creditSelectedCustomer);
- const creditOrderIds=new Set(creditBalances.map(x=>x.order_id));
+
  const activeOrders=orders.filter(o=>o.status==='active');
  const deliveryHistory=activeOrders.filter(o=>o.channel==='delivery'&&searchText(String(o.order_number)+' '+(o.customer_name||'')+' '+(o.customer_phone||'')).includes(searchText(deliveryHistoryQuery.trim()))).sort((a,b)=>Date.parse(b.sold_at)-Date.parse(a.sold_at)||b.order_number-a.order_number);
  const visibleHistory=orders.filter(o=>(showExcludedOrders||o.status==='active')&&
@@ -1313,11 +1315,11 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
  const selectedActiveOrders=activeOrders.filter(o=>selectedOrderIds.includes(o.id));
  const historyActive=visibleHistory.filter(o=>o.status==='active');
  const allVisibleSelected=historyActive.length>0&&historyActive.every(o=>selectedOrderIds.includes(o.id));
- const filtered=useMemo(()=>activeOrders.filter(o=>{const d=day(o.sold_at),today=shortDay(new Date()),prev=shortDay(new Date(Date.now()-86400000));const last=shortDay(new Date(Date.now()-6*86400000));if(period==='hoje')return d===today;if(period==='ontem')return d===prev;if(period==='7dias')return d>=last&&d<=today;if(period==='mes')return d.slice(0,7)===today.slice(0,7);return (!start||d>=start)&&(!end||d<=end)}),[activeOrders,period,start,end]);
- const sum=filtered.reduce((s,o)=>s+Number(o.total),0),gross=filtered.reduce((s,o)=>s+Number(o.subtotal)-Number(o.discount)-Number(o.cost_total),0);
- const sums={balcao:filtered.filter(x=>x.channel==='balcao').reduce((s,o)=>s+Number(o.total),0),delivery:filtered.filter(x=>x.channel==='delivery').reduce((s,o)=>s+Number(o.total),0)};
- const monthly=Array.from({length:6},(_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-(5-i));const key=shortDay(d).slice(0,7);return {key,label:new Intl.DateTimeFormat('pt-BR',{month:'short'}).format(d),value:activeOrders.filter(o=>day(o.sold_at).slice(0,7)===key).reduce((sum,o)=>sum+Number(o.total),0)}});
- const monthlyMax=Math.max(1,...monthly.map(x=>x.value));
+
+
+
+
+
  const normalizedQuery=searchText(productSearch);
  const matched=normalizedQuery?sortedMatchingProducts(products,normalizedQuery,9):products.filter(p=>p.active).slice(0,9);
  const deliveryPendingProduct=deliveryPendingProductId?products.find(p=>p.id===deliveryPendingProductId&&p.active):undefined;
@@ -1402,14 +1404,8 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
  {mobile&&<button type="button" className="mobile-drawer-backdrop" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
  <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
- {page==='dashboard'&&<><div className="toolbar"><h2>Visão geral</h2><div className="filters"><select value={period} onChange={e=>setPeriod(e.target.value)}><option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7dias">Últimos 7 dias</option><option value="mes">Este mês</option><option value="custom">Personalizado</option></select>{period==='custom'&&<><input type="date" value={start} onChange={e=>setStart(e.target.value)}/><input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></>}</div></div>
- <div className="metrics">{[['Vendas gerais',cash(sum)],['Lucro bruto dos produtos',cash(gross)],['Total de pedidos',String(filtered.length)],['Tíquete médio',cash(filtered.length?sum/filtered.length:0)]].map(([title,value])=><article className="card metric" key={title}><span>{title}</span><strong>{value}</strong></article>)}</div>
- <div className="two"><section className="card"><h3>Vendas por canal</h3><p>Delivery <b>{cash(sums.delivery)}</b></p><div className="track"><span style={{width:sum?String(100*sums.delivery/sum)+'%':'0%'}}/></div><p>Balcão <b>{cash(sums.balcao)}</b></p><div className="track"><span style={{width:sum?String(100*sums.balcao/sum)+'%':'0%'}}/></div></section><section className="card"><h3>Resumo de pagamentos</h3><p>Pedidos recebidos: {filtered.filter(o=>o.payment_status==='paid'||creditBalances.some(c=>c.order_id===o.id&&Number(c.balance)===0)).length}</p>
- <p>A receber: {cash(
-   filtered.filter(o=>o.payment_status==='pending'&&!creditOrderIds.has(o.id)).reduce((sum,o)=>sum+Number(o.total),0)
-   +creditBalances.filter(c=>filtered.some(o=>o.id===c.order_id)).reduce((sum,c)=>sum+Number(c.balance),0)
-  )}</p><p>Fiados em aberto (geral): <b>{cash(creditTotalDue)}</b></p><small>Lucro dos produtos = itens vendidos − custo − descontos. Taxa de entrega não entra nesse lucro.</small></section></div><section className="card chart"><h3>Faturamento nos últimos 6 meses</h3><div className="monthbars">{monthly.map(m=><div key={m.key} className="monthitem" title={cash(m.value)}><small>{cash(m.value)}</small><div className="monthtrack"><span style={{height:String(Math.max(m.value>0?8:2,Math.round(140*m.value/monthlyMax)))+'px'}}/></div><b>{m.label}</b></div>)}</div></section></>}
- {page==='delivery'&&<section className="delivery-history-page">
+ {page==='dashboard'&&<Dashboard revision={dashboardRevision}/>}
+  {page==='delivery'&&<section className="delivery-history-page">
   <div className="delivery-history-heading">
    <div><h2>Últimos pedidos</h2><p>Histórico de vendas do Delivery</p></div>
    <button type="button" className="primary delivery-history-new" onClick={()=>openSale('delivery')}>{pausedSalesRef.current.delivery?'Retomar venda · F2':'+ Nova venda · F2'}</button>
