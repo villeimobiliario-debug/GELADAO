@@ -610,6 +610,7 @@ function App(){
  const counterSearchRef=useRef<HTMLInputElement>(null),counterQtyRef=useRef<HTMLInputElement>(null),counterPriceRef=useRef<HTMLInputElement>(null),counterFormatRef=useRef<HTMLDivElement>(null),counterCustomerRef=useRef<HTMLInputElement>(null),counterCustomerDetailsRef=useRef<HTMLDetailsElement>(null);
  const pausedSalesRef=useRef<Partial<Record<'balcao'|'delivery',SaleDraft>>>({});
  const nextCounterFocus=useRef(false);
+ const nextDeliveryFocus=useRef(false);
  // Restore focus after checkout closes and saving/printing completes.
  useEffect(()=>{
   if(!nextCounterFocus.current||busy||!saleOpen||saleChannel!=='balcao'||counterPaymentOpen||counterRemoveOpen||newProduct||newCustomer)return;
@@ -619,7 +620,19 @@ function App(){
   });
   return()=>window.cancelAnimationFrame(frame);
  },[busy,saleOpen,saleChannel,counterPaymentOpen,counterRemoveOpen,newProduct,newCustomer]);
- useEffect(()=>{pausedSalesRef.current={};setSaleOpen(false);setCart([]);setForm({...initialForm});setEditing(null)},[user?.id]);
+ // Restore the initial customer field only after saving and printing have finished.
+ useEffect(()=>{
+  if(!nextDeliveryFocus.current||busy||!saleOpen||saleChannel!=='delivery'||newProduct||newCustomer)return;
+  const frame=window.requestAnimationFrame(()=>{
+   const input=deliveryCustomerRef.current;
+   if(input&&input.isConnected){
+    input.focus();
+    nextDeliveryFocus.current=false;
+   }
+  });
+  return()=>window.cancelAnimationFrame(frame);
+ },[busy,saleOpen,saleChannel,newProduct,newCustomer]);
+ useEffect(()=>{pausedSalesRef.current={};nextDeliveryFocus.current=false;setSaleOpen(false);setCart([]);setForm({...initialForm});setEditing(null)},[user?.id]);
  const admin=staff?.role==='admin';
  const selectedCategory=typeof selectedProductCategory==='number'
   ?cats.find(category=>category.id===selectedProductCategory):undefined;
@@ -800,6 +813,7 @@ function App(){
  }
  function pauseSale(){
   if(!saleOpen)return;
+  nextDeliveryFocus.current=false;
   if(hasSaleDraft()){
    pausedSalesRef.current[saleChannel]={
     requestId:requestId.current,form:{...form},cart:[...cart],editing,
@@ -1112,9 +1126,20 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=false;
     setNotice('Venda concluída. Pronto para a próxima venda.');
    }else{
-    // Delivery mantém o fluxo anterior.
-    setSaleOpen(false);setEditing(null);setDeliveryHistoryQuery('');setDeliveryHistoryLimit(30);setNotice('Pedido finalizado e registrado no histórico do Delivery.');
-   }
+     setDeliveryHistoryQuery('');setDeliveryHistoryLimit(30);
+     if(editing){
+      // Editing an existing order returns to its history; do not print a duplicate.
+      setSaleOpen(false);setEditing(null);setNotice('Alterações do pedido salvas.');
+     }else{
+      // A new delivery order starts a fresh sale only after successful persistence.
+      // Printing continues to use savedId, never the now-empty cart.
+      setPage('delivery');
+      nextDeliveryFocus.current=true;
+      resetSale('delivery');
+      if(deliveryDetailsRef.current)deliveryDetailsRef.current.open=false;
+      setNotice('Pedido finalizado. Pronto para a próxima venda.');
+     }
+    }
    await refresh();
    if(settings.auto_print&&savedId&&!editing){
     const {data:orderForReceipt,error:receiptError}=await sb.from('orders').select('*').eq('id',savedId).single();
@@ -1180,7 +1205,10 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
      if(!printWindow){cleanup();setNotice('Não foi possível preparar o cupom. Use Reimprimir.');finish();return}
      try{
       printWindow.addEventListener('afterprint',()=>{
-        if(document.activeElement===frame&&counterSearchRef.current?.isConnected&&!document.querySelector('.counter-pay-overlay,.counter-remove-overlay,.sale-overlay'))counterSearchRef.current.focus({preventScroll:true});
+        if(document.activeElement===frame){
+          if(o.channel==='delivery'&&deliveryCustomerRef.current?.isConnected&&!document.querySelector('.counter-pay-overlay,.counter-remove-overlay'))deliveryCustomerRef.current.focus();
+          else if(counterSearchRef.current?.isConnected&&!document.querySelector('.counter-pay-overlay,.counter-remove-overlay,.sale-overlay'))counterSearchRef.current.focus({preventScroll:true});
+         }
         window.setTimeout(cleanup,2000);
        },{once:true});
        printWindow.focus();
