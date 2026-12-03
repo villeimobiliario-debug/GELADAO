@@ -51,3 +51,16 @@ test('o layout é isolado no delivery e responsivo',()=>{
  assert.match(css,/\.delivery-overlay \.delivery-workspace \.delivery-order-summary/);
  assert.match(css,/@media\(max-width:720px\)\{[\s\S]*?\.delivery-overlay \.delivery-dialoghead/);
 });
+
+test('nova venda Delivery permanece aberta somente após confirmação do banco',()=>{
+ const save=app.slice(app.indexOf('async function saveSale('),app.indexOf('const requestId=useRef('));
+ const saved=save.indexOf('if(error)throw error;\n   delete pausedSalesRef.current[saleChannel]');
+ assert.ok(saved>=0);
+ const reset=save.indexOf("resetSale('delivery')",saved);
+ assert.ok(reset>saved);
+ assert.match(save,/if\(editing\)\{[\s\S]*?setSaleOpen\(false\);setEditing\(null\);setNotice\('Alterações do pedido salvas\.'\);[\s\S]*?else\{[\s\S]*?nextDeliveryFocus\.current=true;\s*resetSale\('delivery'\)/);
+ assert.match(save,/if\(settings\.auto_print&&savedId&&!editing\)\{[\s\S]*?\.eq\('id',savedId\)[\s\S]*?await print\(orderForReceipt as Order\)/);
+ assert.match(app,/if\(!nextDeliveryFocus\.current\|\|busy\|\|!saleOpen\|\|saleChannel!=='delivery'/);
+ assert.match(app,/const input=deliveryCustomerRef\.current;\s*if\(input&&input\.isConnected\)\{\s*input\.focus\(\);\s*nextDeliveryFocus\.current=false/);
+ assert.match(app,/if\(o\.channel==='delivery'&&deliveryCustomerRef\.current\?\.isConnected/);
+});
