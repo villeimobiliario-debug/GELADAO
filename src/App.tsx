@@ -554,8 +554,8 @@ function App(){
  const [authMode,setAuthMode]=useState<'login'|'forgot'|'recovery'>(()=>invalidRecoveryLink?'forgot':new URLSearchParams(window.location.search).get('recover')==='1'?'recovery':'login');
  const [newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
  const [page,setPage]=useState<Page>('dashboard'),[menu,setMenu]=useState(false),[mobile,setMobile]=useState(false),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false);
- const [deliveryMobileStage,setDeliveryMobileStage]=useState<'pedidos'|'aguardando_pagamento'|'entregues'>('pedidos');
- const deliverySwipeStartX=useRef<number|null>(null);
+ const [deliveryHistoryQuery,setDeliveryHistoryQuery]=useState('');
+ const [deliveryHistoryLimit,setDeliveryHistoryLimit]=useState(30);
  const [staffMembers,setStaffMembers]=useState<Staff[]>([]),[memberEmail,setMemberEmail]=useState(''),[memberRole,setMemberRole]=useState('operador'),[memberActive,setMemberActive]=useState(true);
  const [cats,setCats]=useState<Cat[]>([]),[products,setProducts]=useState<Product[]>([]),[customers,setCustomers]=useState<Customer[]>([]),[orders,setOrders]=useState<Order[]>([]);
  const [creditBalances,setCreditBalances]=useState<CreditBalance[]>([]),[creditReceipts,setCreditReceipts]=useState<CreditReceipt[]>([]),[creditAllocations,setCreditAllocations]=useState<CreditAllocation[]>([]);
@@ -1090,7 +1090,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     setNotice('Venda concluída. Pronto para a próxima venda.');
    }else{
     // Delivery mantém o fluxo anterior.
-    setSaleOpen(false);setEditing(null);setNotice('Venda salva no banco de dados.');
+    setSaleOpen(false);setEditing(null);setDeliveryHistoryQuery('');setDeliveryHistoryLimit(30);setNotice('Pedido finalizado e registrado no histórico do Delivery.');
    }
    await refresh();
    if(settings.auto_print&&savedId&&!editing){
@@ -1103,17 +1103,6 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    }
    }catch(err){if(payments){setCounterPaymentError(checkoutErrorMessage(err))}else showError(err)}finally{saveSaleLock.current=false;setBusy(false)}}
  const requestId=useRef(crypto.randomUUID());
- async function advance(o:Order){try{const {error}=await sb.rpc('advance_delivery',{p_order_id:o.id,p_expected_version:o.version});if(error)throw error;await refresh()}catch(err){showError(err)}}
- async function returnToOrders(o:Order){
-  if(o.channel!=='delivery'||(o.stage!=='entregues'&&o.stage!=='aguardando_pagamento'))return;
-  if(!window.confirm('Voltar o pedido #'+o.order_number+' para Pedidos? O registro de entrega será desfeito, mas o status do pagamento e os valores serão preservados.'))return;
-  try{
-   const {error}=await sb.rpc('return_delivery_to_orders',{p_order_id:o.id,p_expected_version:o.version});
-   if(error)throw error;
-   await refresh();
-   setNotice('Pedido #'+o.order_number+' devolvido à coluna Pedidos. Informações de pagamento preservadas.');
-  }catch(err){showError(err)}
- }
  async function excludeOrders(chosen:Order[]){
   if(!admin||excludingOrders||!chosen.length)return;
   if(chosen.length>100){setNotice('Selecione no máximo 100 vendas por operação.');return}
@@ -1297,6 +1286,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
  const chosenCreditReceipts=creditReceipts.filter(row=>row.customer_id===creditSelectedCustomer);
  const creditOrderIds=new Set(creditBalances.map(x=>x.order_id));
  const activeOrders=orders.filter(o=>o.status==='active');
+ const deliveryHistory=activeOrders.filter(o=>o.channel==='delivery'&&searchText(String(o.order_number)+' '+(o.customer_name||'')+' '+(o.customer_phone||'')).includes(searchText(deliveryHistoryQuery.trim()))).sort((a,b)=>Date.parse(b.sold_at)-Date.parse(a.sold_at)||b.order_number-a.order_number);
  const visibleHistory=orders.filter(o=>(showExcludedOrders||o.status==='active')&&
   (String(o.order_number)+' '+(o.customer_name||'')+' '+(o.customer_phone||'')).toLowerCase().includes(orderQuery.toLowerCase()));
  const selectedActiveOrders=activeOrders.filter(o=>selectedOrderIds.includes(o.id));
@@ -1398,25 +1388,34 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    filtered.filter(o=>o.payment_status==='pending'&&!creditOrderIds.has(o.id)).reduce((sum,o)=>sum+Number(o.total),0)
    +creditBalances.filter(c=>filtered.some(o=>o.id===c.order_id)).reduce((sum,c)=>sum+Number(c.balance),0)
   )}</p><p>Fiados em aberto (geral): <b>{cash(creditTotalDue)}</b></p><small>Lucro dos produtos = itens vendidos − custo − descontos. Taxa de entrega não entra nesse lucro.</small></section></div><section className="card chart"><h3>Faturamento nos últimos 6 meses</h3><div className="monthbars">{monthly.map(m=><div key={m.key} className="monthitem" title={cash(m.value)}><small>{cash(m.value)}</small><div className="monthtrack"><span style={{height:String(Math.max(m.value>0?8:2,Math.round(140*m.value/monthlyMax)))+'px'}}/></div><b>{m.label}</b></div>)}</div></section></>}
- {page==='delivery'&&<><div className="toolbar"><div><h2>Fluxo de pedidos</h2><p>Avance cada pedido com um clique</p></div><button className="primary" onClick={()=>openSale('delivery')}>{pausedSalesRef.current.delivery?'Retomar venda · F2':'+ Nova venda · F2'}</button></div><div className="mobile-delivery-tabs" role="tablist" aria-label="Etapas dos pedidos">
- {([['pedidos','Pedidos'],['aguardando_pagamento','A receber'],['entregues','Entregues']] as const).map(([stage,label])=>
-  <button type="button" role="tab" aria-selected={deliveryMobileStage===stage} key={stage}
-   className={deliveryMobileStage===stage?'selected':''} onClick={()=>setDeliveryMobileStage(stage)}>
-   <span>{label}</span><b>{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===stage).length}</b>
-  </button>)}
-</div><div className="kanban mobile-delivery-kanban"
- onTouchStart={e=>{deliverySwipeStartX.current=e.touches[0]?.clientX??null}}
- onTouchEnd={e=>{
-  const start=deliverySwipeStartX.current;deliverySwipeStartX.current=null;
-  if(start===null)return;
-  const touchX=e.changedTouches[0]?.clientX;
-  if(touchX===undefined)return;
-  const delta=touchX-start;
-  if(Math.abs(delta)<65)return;
-  const stages=['pedidos','aguardando_pagamento','entregues'] as const;
-  const i=stages.indexOf(deliveryMobileStage);
-  setDeliveryMobileStage(stages[Math.max(0,Math.min(stages.length-1,i+(delta<0?1:-1)))]);
- }}>{(['pedidos','aguardando_pagamento','entregues'] as const).map(s=><section className={'lane'+(deliveryMobileStage===s?' mobile-current':'')} data-stage={s} key={s}><h3>{s==='pedidos'?'Pedidos':s==='entregues'?'Entregues':'Aguardando pagamento'} <span>{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===s).length}</span></h3>{!activeOrders.some(o=>o.channel==='delivery'&&o.stage===s)&&<div className="lane-empty"><span className="lane-empty-icon" aria-hidden="true">{s==='pedidos'?'▤':s==='entregues'?'✓':'◷'}</span><strong>{s==='pedidos'?'Tudo organizado por aqui':s==='entregues'?'Nenhuma entrega concluída':'Nenhum pagamento pendente'}</strong><p>{s==='pedidos'?'Os novos pedidos aparecerão nesta coluna.':s==='entregues'?'Os pedidos entregues e os fiados já entregues aparecerão aqui.':'Pedidos entregues que ainda precisam ser recebidos aparecerão aqui.'}</p>{s==='pedidos'&&<button type="button" className="outline" onClick={()=>openSale('delivery')}>+ Criar pedido</button>}</div>}{activeOrders.filter(o=>o.channel==='delivery'&&o.stage===s).map(o=><article className="card order" key={o.id}><div className="orderhead"><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><h3>{o.customer_name||'Cliente não identificado'}</h3><strong>{cash(Number(o.total))}</strong><span className={'payment-pill '+(o.payment_status==='paid'?'is-paid':'is-pending')}>{o.payment_status==='paid'||creditBalances.some(c=>c.order_id===o.id&&Number(c.balance)<=0)?'✓ Pago':creditBalances.some(c=>c.order_id===o.id)?'◷ Fiado':o.collect_on_delivery?'◷ Receber na entrega':'◷ A receber'} · {paymentLabels[o.payment_method]}</span>{o.collect_on_delivery&&o.payment_status==='pending'&&<small className="delivery-card-collection">Valor previsto na entrega: {cash(o.delivery_collection_amount==null?Number(o.total):Number(o.delivery_collection_amount))}</small>}<div className="actions"><button onClick={()=>print(o)}>⎙ Imprimir</button><button onClick={()=>void editSale(o)}>✎ Editar</button>{s!=='entregues'&&<button className="actionnext" onClick={()=>void advance(o)}>{s==='pedidos'||creditBalances.some(c=>c.order_id===o.id)?'Marcar entregue':'Confirmar pagamento'} →</button>}{s!=='pedidos'&&<button type="button" className="actionback" title="Devolver este pedido à coluna Pedidos sem alterar o pagamento" onClick={()=>void returnToOrders(o)}>↶ Voltar para Pedidos</button>}</div></article>)}</section>)}</div></>}
+ {page==='delivery'&&<section className="delivery-history-page">
+  <div className="delivery-history-heading">
+   <div><h2>Últimos pedidos</h2><p>Histórico de vendas do Delivery</p></div>
+   <button type="button" className="primary delivery-history-new" onClick={()=>openSale('delivery')}>{pausedSalesRef.current.delivery?'Retomar venda · F2':'+ Nova venda · F2'}</button>
+  </div>
+  <section className="card delivery-history-card">
+   <div className="delivery-history-tools">
+    <label className="delivery-history-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos do Delivery" placeholder="Buscar cliente, telefone ou nº do pedido" value={deliveryHistoryQuery} onChange={e=>{setDeliveryHistoryQuery(e.target.value);setDeliveryHistoryLimit(30)}}/></label>
+    <span className="delivery-history-count">{deliveryHistory.length} {deliveryHistory.length===1?'pedido':'pedidos'}</span>
+   </div>
+   {deliveryHistory.length>0?<div className="delivery-history-list" role="list" aria-label="Pedidos mais recentes">
+    <div className="delivery-history-row delivery-history-labels" aria-hidden="true"><span>Pedido / Data</span><span>Cliente</span><span>Pagamento</span><span>Total</span><span>Ações</span></div>
+    {deliveryHistory.slice(0,deliveryHistoryLimit).map(o=>{
+     const credit=creditBalances.find(c=>c.order_id===o.id);
+     const paid=credit?Number(credit.balance)<=0:o.payment_status==='paid';
+     const collect=!paid&&o.collect_on_delivery;
+     return <article className="delivery-history-row" role="listitem" key={o.id}>
+      <div className="delivery-history-order"><strong>#{o.order_number}</strong><small>{fmt(o.sold_at)}</small></div>
+      <div className="delivery-history-customer"><strong>{o.customer_name||'Cliente não identificado'}</strong>{o.neighborhood&&<small>{o.neighborhood}</small>}</div>
+      <div className="delivery-history-payment"><span>{paymentLabels[o.payment_method]||o.payment_method}</span>{collect&&<small>Receber na entrega: {cash(o.delivery_collection_amount==null?Number(o.total):Number(o.delivery_collection_amount))}</small>}{credit?<small>{paid?'Fiado quitado':'Na conta do cliente'}</small>:paid?<small>Recebido</small>:null}</div>
+      <strong className="delivery-history-total">{cash(Number(o.total))}</strong>
+      <div className="delivery-history-actions"><button type="button" className="outline" onClick={()=>void print(o)} title={'Reimprimir pedido '+o.order_number}>⎙ Imprimir</button><button type="button" className="outline" onClick={()=>void editSale(o)}>{credit?'Ver fiado':'Editar'}</button></div>
+     </article>
+    })}
+   </div>:<div className="delivery-history-empty"><strong>{deliveryHistoryQuery.trim()?'Nenhum pedido encontrado':'Nenhuma venda registrada'}</strong><p>{deliveryHistoryQuery.trim()?'Tente outro nome ou número.':'Use Nova venda ou F2 para começar.'}</p></div>}
+   {deliveryHistory.length>deliveryHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setDeliveryHistoryLimit(n=>n+30)}>Mostrar mais pedidos</button></div>}
+  </section>
+ </section>}
  {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card"><h3>Últimas vendas</h3>{activeOrders.filter(o=>o.channel==='balcao').slice(0,30).map(o=><div className="line-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><strong>{cash(Number(o.total))}</strong><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!activeOrders.some(o=>o.channel==='balcao')&&<p>Nenhuma venda registrada.</p>}</section></>}
  
  {page==='fiados'&&<div className="credit-page">
