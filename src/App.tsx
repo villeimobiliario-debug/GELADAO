@@ -1153,7 +1153,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     if(receiptError||!orderForReceipt){
      setNotice('Venda salva, mas não foi possível preparar o cupom automático. Use Reimprimir.');
     }else{
-     await print(orderForReceipt as Order);
+     await print(orderForReceipt as Order,true);
     }
    }
    }catch(err){if(payments){setCounterPaymentError(checkoutErrorMessage(err))}else showError(err)}finally{saveSaleLock.current=false;setBusy(false)}}
@@ -1188,8 +1188,9 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   const {data,error}=await sb.rpc('finish_delivery_print',{p_order_id:claim.orderId,p_token:claim.token,p_submitted:submitted});
   if(error||data!==true)throw Error('Não foi possível atualizar o estado da impressão. Confira a fila antes de reimprimir.');
  }
- async function print(o:Order){
-  if(printLock.current){setNotice('Uma impressão está em andamento. Tente novamente.');return}
+ async function print(o:Order,automatic=false){
+  if(automatic){while(printLock.current)await new Promise<void>(resolve=>window.setTimeout(resolve,150))}
+  else if(printLock.current){setNotice('Uma impressão está em andamento. Tente novamente.');return}
   printLock.current=true;
   let claim:Extract<DeliveryPrintClaim,{status:'claimed'}>|null=null;
   let submitted=false;
@@ -1269,9 +1270,9 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   return submitted;
  }
  // The enabled browser polls independently of the selected page.
- printerRuntime.current={enabled:deliveryPrintTerminal,ready:Boolean(user&&staff?.active&&authReady&&authMode==='login'),active:!busy&&!counterPaymentOpen&&!counterRemoveOpen&&!newCustomer&&!newProduct&&!saveSaleLock.current};
+ printerRuntime.current={enabled:deliveryPrintTerminal,ready:Boolean(user&&staff?.active&&authReady&&authMode==='login'&&dashboardRevision>0),active:!busy&&!counterPaymentOpen&&!counterRemoveOpen&&!newCustomer&&!newProduct&&!saveSaleLock.current};
  useEffect(()=>{
-  if(!deliveryPrintTerminal||!user||!staff?.active||!authReady||authMode!=='login'){setDeliveryPrintOnline(false);setDeliveryPrintStatus(null);return}
+  if(!deliveryPrintTerminal||!user||!staff?.active||!authReady||authMode!=='login'||dashboardRevision===0){setDeliveryPrintOnline(false);setDeliveryPrintStatus(null);return}
   let stopped=false;let timer:number|undefined;
   const poll=async()=>{
    if(stopped)return;
@@ -1305,7 +1306,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   };
   void poll();
   return()=>{stopped=true;if(timer!==undefined)window.clearTimeout(timer)};
- },[deliveryPrintTerminal,user?.id,staff?.active,authReady,authMode,settings.store_name,settings.store_subtitle,settings.store_phone,settings.store_address,settings.receipt_footer]);
+ },[deliveryPrintTerminal,user?.id,staff?.active,authReady,authMode,dashboardRevision>0,settings.store_name,settings.store_subtitle,settings.store_phone,settings.store_address,settings.receipt_footer]);
 
  async function saveProduct(e:FormEvent){e.preventDefault();if(!admin)return;setBusy(true);try{
  const record={name:productForm.name.trim(),category_id:productForm.category_id?Number(productForm.category_id):null,
