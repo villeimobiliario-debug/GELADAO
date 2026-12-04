@@ -4,6 +4,7 @@ import type {User} from '@supabase/supabase-js';
 import {supabase as sb} from './supabase';
 import StockPage from './StockPage';
 import Dashboard from './Dashboard';
+import MobileDelivery from './MobileDelivery';
 import {QRCodeSVG} from 'qrcode.react';
 import {buildPixPayload} from './pix';
 import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
@@ -12,16 +13,16 @@ import {formatCounterPrice,parseCounterPrice} from './counterPrice';
 
 type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'config';
 type Staff={user_id:string;role:'admin'|'operador';active:boolean;display_name:string};
-type Cat={id:number;name:string;icon:string|null;active:boolean};
-type Product={id:string;category_id:number|null;name:string;sku:string|null;barcode:string|null;unit:string;purchase_price:number;sale_price:number;track_stock:boolean;stock_qty:number;min_stock:number;active:boolean;fardo_enabled:boolean;units_per_fardo:number;fardo_sale_price:number;fardo_barcode:string|null;closed_fardos:number;loose_units:number};
-type Customer={id:string;name:string|null;phone:string|null;street:string|null;neighborhood:string|null;house_number:string|null;complement:string|null;active:boolean};
+export type Cat={id:number;name:string;icon:string|null;active:boolean};
+export type Product={id:string;category_id:number|null;name:string;sku:string|null;barcode:string|null;unit:string;purchase_price:number;sale_price:number;track_stock:boolean;stock_qty:number;min_stock:number;active:boolean;fardo_enabled:boolean;units_per_fardo:number;fardo_sale_price:number;fardo_barcode:string|null;closed_fardos:number;loose_units:number};
+export type Customer={id:string;name:string|null;phone:string|null;street:string|null;neighborhood:string|null;house_number:string|null;complement:string|null;active:boolean};
 type Order={id:string;order_number:number;channel:'delivery'|'balcao';stage:'pedidos'|'entregues'|'aguardando_pagamento';status:string;version:number;customer_id:string|null;customer_name:string|null;customer_phone:string|null;street:string|null;neighborhood:string|null;house_number:string|null;complement:string|null;note:string|null;subtotal:number;delivery_fee:number;discount:number;total:number;cost_total:number;payment_method:string;payment_status:'paid'|'pending';collect_on_delivery:boolean;delivery_collection_amount:number|null;sold_at:string;created_at:string;delivered_at:string|null};
 type CreditBalance={id:string;order_id:string;customer_id:string;credit_amount:number;paid_amount:number;balance:number;created_at:string;created_by:string;order_number:number;total:number;sold_at:string;order_note:string|null;order_status:string};
 type CreditReceipt={id:string;customer_id:string;amount:number;method:'dinheiro'|'pix'|'cartao';note:string|null;request_id:string;received_at:string;created_by:string};
 type CreditAllocation={receipt_id:string;credit_sale_id:string;amount:number};
 type CreditOrderItem={id:string;product_name:string;quantity:number;unit_price:number;line_total:number};
-type SaleFormat='unidade'|'fardo';
-type Line={product:Product;quantity:number;unit_price:number;sale_format:SaleFormat;units_per_fardo:number};
+export type SaleFormat='unidade'|'fardo';
+export type Line={product:Product;quantity:number;unit_price:number;sale_format:SaleFormat;units_per_fardo:number};
 const saleKey=(l:Line)=>l.product.id+':'+l.sale_format;
 const priceFor=(p:Product,format:SaleFormat)=>Number(format==='fardo'?p.fardo_sale_price:p.sale_price);
 const searchText=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
@@ -50,7 +51,7 @@ const sortedMatchingProducts=(products:Product[],query:string,max:number)=>produ
    searchText(a.name).localeCompare(searchText(b.name),'pt-BR'))
  .slice(0,max);
 
-type Form={customer_id:string;customer_name:string;customer_phone:string;street:string;neighborhood:string;house_number:string;complement:string;note:string;delivery_fee:string;discount:string;payment_method:string;paid:boolean;collect_on_delivery:boolean;delivery_collection_amount:string};
+export type Form={customer_id:string;customer_name:string;customer_phone:string;street:string;neighborhood:string;house_number:string;complement:string;note:string;delivery_fee:string;discount:string;payment_method:string;paid:boolean;collect_on_delivery:boolean;delivery_collection_amount:string};
 type DeliveryPrintClaim={status:'claimed';orderId:string;token:string}|{status:'manual'|'busy'};
 type DeliveryPrintStatus={pending:number;review:number;printing:number};
 type Settings={store_name:string;store_subtitle:string;store_phone:string|null;store_address:string|null;receipt_footer:string|null;auto_print:boolean;pix_key:string;pix_receiver:string;pix_city:string;pix_key_type:'auto'|'phone'|'cpf'|'cnpj'|'email'|'random'};
@@ -552,6 +553,13 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
 
 function App(){
  const [user,setUser]=useState<User|null>(null),[authReady,setAuthReady]=useState(false);
+ const [mobileDelivery,setMobileDelivery]=useState(()=>window.matchMedia('(max-width: 720px), (pointer: coarse) and (max-width: 1000px)').matches);
+ useEffect(()=>{
+  const media=window.matchMedia('(max-width: 720px), (pointer: coarse) and (max-width: 1000px)');
+  const update=()=>setMobileDelivery(media.matches);
+  media.addEventListener('change',update);update();
+  return()=>media.removeEventListener('change',update);
+ },[]);
  const [deliveryPrintTerminal,setDeliveryPrintTerminal]=useState(()=>{try{return localStorage.getItem('geladao.delivery-print-terminal')==='1'}catch{return false}});
  const [deliveryPrintStatus,setDeliveryPrintStatus]=useState<DeliveryPrintStatus|null>(null);
  const [deliveryPrintOnline,setDeliveryPrintOnline]=useState(false);
@@ -631,6 +639,7 @@ function App(){
  // Restore the initial customer field only after saving and printing have finished.
  useEffect(()=>{
   if(!nextDeliveryFocus.current||busy||!saleOpen||saleChannel!=='delivery'||newProduct||newCustomer)return;
+  if(mobileDelivery){nextDeliveryFocus.current=false;return}
   const frame=window.requestAnimationFrame(()=>{
    const input=deliveryCustomerRef.current;
    if(input&&input.isConnected){
@@ -639,7 +648,7 @@ function App(){
    }
   });
   return()=>window.cancelAnimationFrame(frame);
- },[busy,saleOpen,saleChannel,newProduct,newCustomer]);
+ },[busy,saleOpen,saleChannel,newProduct,newCustomer,mobileDelivery]);
  useEffect(()=>{pausedSalesRef.current={};nextDeliveryFocus.current=false;setSaleOpen(false);setCart([]);setForm({...initialForm});setEditing(null)},[user?.id]);
  const admin=staff?.role==='admin';
  const selectedCategory=typeof selectedProductCategory==='number'
@@ -2010,7 +2019,8 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   </section>
  </div>}
 
- {saleOpen&&saleChannel==='delivery'&&<div className="overlay sale-overlay delivery-overlay">
+ {saleOpen&&saleChannel==='delivery'&&mobileDelivery&&<MobileDelivery key={requestId.current} categories={cats} products={products} customers={customers} form={form} setForm={setForm} cart={cart} setCart={setCart} addProduct={addProduct} search={productSearch} setSearch={setProductSearch} customerSearch={customerSearch} setCustomerSearch={setCustomerSearch} total={total} subtotal={subtotal} busy={busy} admin={admin} editing={Boolean(editing)} notice={notice} onPause={closeSale} onDiscard={discardSale} onSave={()=>saveSale()}/>}
+ {saleOpen&&saleChannel==='delivery'&&!mobileDelivery&&<div className="overlay sale-overlay delivery-overlay">
  <div className="dialog card sale-workspace delivery-workspace" role="dialog" aria-modal="true" aria-label={editing?'Editar pedido Delivery':'Nova venda Delivery'}>
   <div className="dialoghead delivery-dialoghead">
    <div>
