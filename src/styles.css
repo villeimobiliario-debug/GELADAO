@@ -4234,3 +4234,12 @@ thead th{background:#fbfcfe}
 .dash-modern .dash-chart-wrap circle[fill="#245aa6"]{fill:#72afff;stroke:#13243d}
 .dash-modern .dash-chart-wrap stop{stop-color:#72afff}
 .dash-modern button:focus-visible,.dash-modern select:focus-visible,.dash-modern input:focus-visible{outline:2px solid #91c1ff;outline-offset:2px}
+
+/* Impressão Delivery: configuração por navegador, indicador no PDV. */
+.settings-delivery-printer{display:grid;gap:9px;border:1px solid #d4e1f1;border-radius:12px;padding:15px;min-width:0;margin:8px 0;color:#25466d}
+.settings-delivery-printer legend{padding:0 7px;font-weight:800;color:#173c70}
+.settings-delivery-printer p{font-size:13px;line-height:1.45;margin:0}
+.settings-delivery-printer small{font-size:12px;overflow-wrap:anywhere}
+.counter-top-meta .counter-print-indicator{font-size:11px;font-weight:800;color:#a9bcd6;white-space:nowrap}
+.counter-top-meta .counter-print-indicator.online{color:#4cddb0}
+@media(max-width:900px){.counter-top-meta .counter-print-indicator{white-space:normal;font-size:10px}}
