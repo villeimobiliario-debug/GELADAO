@@ -77,7 +77,7 @@ test('Delivery gera cupom na central, não imprime automaticamente no celular',(
  assert.match(app,/localStorage\.getItem\('geladao\.delivery-print-terminal'\)/);
  assert.match(app,/if\(settings\.auto_print&&savedId&&!editing&&\(saleChannel==='balcao'\|\|\(saleChannel==='delivery'&&!mobileDelivery\)\)\)/);
  assert.match(app,/sb\.rpc\('claim_delivery_print'\)/);
- assert.match(app,/await printReceipt\(order as Order,true\)/);
+ assert.match(app,/await remoteReceipt\.current\(order as Order\)/);
  assert.match(app,/sb\.rpc\('finish_delivery_print'/);
 });
 
@@ -124,4 +124,14 @@ test('histórico Delivery permite apagar venda diretamente, com autorização e 
  const deletion=app.slice(app.indexOf('async function excludeOrders('),app.indexOf('function configureDeliveryPrinter('));
  assert.match(deletion,/sb\.rpc\('exclude_test_orders'/);
  assert.doesNotMatch(deletion,/window\.confirm|window\.prompt/);
+});
+
+test('central no Balcão inicia no primeiro uso desktop e sinaliza falhas sem duplicar cupons',()=>{
+ assert.match(app,/!deliveryPrintConfigured&&!mobileDelivery&&staff\?\.active&&settings\.auto_print&&page==='balcao'/);
+ assert.match(app,/Ativar impressão Delivery/);
+ assert.match(app,/document\.addEventListener\('visibilitychange',wake\)/);
+ assert.match(app,/if\(stopped\|\|running\)return/);
+ assert.match(app,/printWindow\.addEventListener\('beforeprint',observe/);
+ assert.match(app,/submitted=!remote\|\|lifecycleObserved/);
+ assert.match(app,/await completeDeliveryPrint\(claim,submitted\)/);
 });
