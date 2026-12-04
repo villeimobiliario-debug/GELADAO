@@ -115,3 +115,13 @@ test('Delivery desktop imprime direto com reserva do pedido e celular permanece 
  assert.match(printer,/else if\(automatic\)\{setNotice\('Cupom já processado/);
  assert.match(printer,/if\(claim\)await completeDeliveryPrint\(claim,submitted\)/);
 });
+
+test('histórico Delivery permite apagar venda diretamente, com autorização e proteção do fiado recebido',()=>{
+ const section=app.slice(app.indexOf('className="delivery-history-page"'),app.indexOf("{page==='balcao'&&"));
+ assert.match(section,/admin&&<button type="button" className="danger delivery-history-delete"/);
+ assert.match(section,/onClick=\{\(\)=>void excludeOrders\(\[o\]\)\}>Apagar/);
+ assert.match(section,/disabled=\{excludingOrders\|\|busy\|\|Boolean\(credit&&Number\(credit\.paid_amount\)>0\)\}/);
+ const deletion=app.slice(app.indexOf('async function excludeOrders('),app.indexOf('function configureDeliveryPrinter('));
+ assert.match(deletion,/sb\.rpc\('exclude_test_orders'/);
+ assert.doesNotMatch(deletion,/window\.confirm|window\.prompt/);
+});
