@@ -4325,3 +4325,8 @@ thead th{background:#fbfcfe}
 .mdv-overlay .mdv-qty input{flex:1;text-align:center;min-height:48px;font-size:23px;font-weight:800}
 .mdv-add{width:100%}
 @media(max-width:360px){.mdv-scroll{padding:8px}.mdv-card{padding:12px}.mdv-footer{gap:7px;padding-left:10px;padding-right:10px}.mdv-footer button{padding:11px 9px;font-size:13px}.mdv-footer strong{font-size:20px}.mdv-steps button{font-size:11px}}
+
+.mdv-popular-label{font-size:12px;font-weight:750;color:#607b9b;margin:0}
+.mdv-overlay .mdv-unit-price{display:grid;gap:6px;padding:10px;background:#eef5ff;border:1px solid #c7dbf6;border-radius:10px}
+.mdv-overlay .mdv-unit-price input{font-size:23px;font-weight:800;background:white;min-height:49px}
+.mdv-overlay .mdv-price-edit input{max-width:125px;min-height:46px;font-size:17px;font-weight:750;background:#eef5ff;border-color:#b8cfe9}
