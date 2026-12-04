@@ -1154,11 +1154,11 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       nextDeliveryFocus.current=true;
       resetSale('delivery');
       if(deliveryDetailsRef.current)deliveryDetailsRef.current.open=false;
-      setNotice('Pedido finalizado. Cupom na fila da central de impressão.');
+      setNotice(!mobileDelivery&&settings.auto_print?'Pedido finalizado. Preparando impressão local.':'Pedido finalizado. Cupom na fila da central de impressão.');
      }
     }
-   await refresh();
-   if(settings.auto_print&&savedId&&!editing&&saleChannel==='balcao'){
+   // Desktop Delivery prints immediately on the local printer; mobile orders stay in the shared queue.
+   if(settings.auto_print&&savedId&&!editing&&(saleChannel==='balcao'||(saleChannel==='delivery'&&!mobileDelivery))){
     const {data:orderForReceipt,error:receiptError}=await sb.from('orders').select('*').eq('id',savedId).single();
     if(receiptError||!orderForReceipt){
      setNotice('Venda salva, mas não foi possível preparar o cupom automático. Use Reimprimir.');
@@ -1166,6 +1166,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
      await print(orderForReceipt as Order,true);
     }
    }
+   await refresh();
    }catch(err){if(payments){setCounterPaymentError(checkoutErrorMessage(err))}else showError(err)}finally{saveSaleLock.current=false;setBusy(false)}}
  const requestId=useRef(crypto.randomUUID());
  async function excludeOrders(chosen:Order[]){
@@ -1210,6 +1211,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     const job=data as DeliveryPrintClaim|null;
     if(job?.status==='busy'){setNotice('Este pedido está sendo impresso em outro terminal. Confira o cupom antes de reimprimir.');return}
     if(job?.status==='claimed')claim=job;
+    else if(automatic){setNotice('Cupom já processado pela central de impressão. Confira o papel; se necessário, use Imprimir no histórico.');return}
    }
    submitted=await printReceipt(o);
    if(claim)await completeDeliveryPrint(claim,submitted);
@@ -1850,7 +1852,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   <small>Verifique se a chave pertence à conta correta antes de usar o QR Code em vendas reais.</small>
  </fieldset><label className="settings-print-option"><input type="checkbox" checked={Boolean(settings.auto_print)}
  disabled={!admin} onChange={e=>setSettings(v=>({...v,auto_print:e.target.checked}))}/>
- Solicitar impressão automática do cupom de Balcão após salvar uma venda</label>
+ Solicitar impressão automática do cupom de Balcão e Delivery neste computador após salvar uma venda</label>
   <fieldset className="settings-delivery-printer"><legend>Impressão remota do Delivery</legend><label className="settings-print-option"><input type="checkbox" checked={deliveryPrintTerminal} onChange={e=>configureDeliveryPrinter(e.target.checked)}/> Usar este navegador como central de impressão do Delivery</label><p>Ative somente no computador ligado à impressora térmica. A opção é salva neste navegador, sem afetar o celular. Mantenha o sistema aberto e conectado à internet.</p>{deliveryPrintTerminal&&<p role="status"><b>{deliveryPrintOnline?'Central conectada':'Central aguardando conexão'}</b>{deliveryPrintStatus?' · '+deliveryPrintStatus.pending+' na fila · '+deliveryPrintStatus.review+' para conferir':''}</p>}{deliveryPrintMessage&&<small role="status">{deliveryPrintMessage}</small>}</fieldset>
  <p>A impressão utiliza cupom de 80 mm e não abre outra aba. No Chrome convencional ainda pode aparecer a prévia: impressão sem diálogo exige configuração local de modo quiosque ou política gerenciada, além da impressora térmica definida como padrão. O navegador não confirma se o papel saiu; se houver problema, use Reimprimir.</p>{admin&&<button className="primary">Salvar configurações</button>}</form>{admin&&<div className="staff-panel"><h3>Usuários e permissões</h3><p>O usuário deve solicitar acesso primeiro. Apenas administradores podem liberar ou bloquear a conta.</p><form className="staff-form" onSubmit={manageStaff}><label>E-mail cadastrado<input type="email" required value={memberEmail} onChange={e=>setMemberEmail(e.target.value)} placeholder="usuario@exemplo.com"/></label><label>Perfil<select value={memberRole} onChange={e=>setMemberRole(e.target.value)}><option value="operador">Operador</option><option value="admin">Administrador</option></select></label><label>Status<select value={memberActive?'ativo':'inativo'} onChange={e=>setMemberActive(e.target.value==='ativo')}><option value="ativo">Ativo</option><option value="inativo">Bloqueado</option></select></label><button className="primary" disabled={busy}>Salvar permissão</button></form><div className="staff-list">{staffMembers.map(m=><div className="line-row" key={m.user_id}><strong>{m.display_name||m.user_id.slice(0,8)}</strong><span>{m.role==='admin'?'Administrador':'Operador'} · {m.active?'Ativo':'Bloqueado'}</span></div>)}</div></div>}</section>}
  <footer className="main-footer">GELADÃO · Uma unidade · {loading?'Atualizando dados...':'Dados protegidos por autenticação e RLS'}</footer></main>
