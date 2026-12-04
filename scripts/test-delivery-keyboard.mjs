@@ -80,3 +80,19 @@ test('Delivery gera cupom na central, não imprime automaticamente no celular',(
  assert.match(app,/await printReceipt\(order as Order,true\)/);
  assert.match(app,/sb\.rpc\('finish_delivery_print'/);
 });
+
+const mobile=readFileSync(new URL('../src/MobileDelivery.tsx',import.meta.url),'utf8');
+test('Delivery mobile possui três etapas e usa o mesmo carrinho e saveSale',()=>{
+ assert.match(app,/saleChannel==='delivery'&&mobileDelivery&&<MobileDelivery key=\{requestId\.current\}/);
+ assert.match(app,/saleChannel==='delivery'&&!mobileDelivery&&<div className="overlay sale-overlay delivery-overlay"/);
+ assert.match(app,/cart=\{cart\} setCart=\{setCart\} addProduct=\{addProduct\}/);
+ assert.match(app,/onSave=\{\(\)=>saveSale\(\)\}/);
+ assert.match(mobile,/p\.addProduct\(selected,format,n\)/);
+ assert.match(mobile,/onClick=\{add\}>Adicionar/);
+ assert.match(mobile,/await p\.onSave\(\)/);
+ assert.match(mobile,/step==='cart'/);
+ assert.match(mobile,/step==='payment'/);
+ assert.match(mobile,/p\.setCart\(old=>old\.map/);
+ assert.match(css,/\.mdv-footer\{display:flex/);
+ assert.match(css,/\.mdv-overlay\{position:fixed/);
+});
