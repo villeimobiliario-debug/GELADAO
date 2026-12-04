@@ -1,10 +1,11 @@
-import {useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {supabase} from './supabase';
 import type {Cat,Product,Customer,Form,Line,SaleFormat} from './App';
 import type {Dispatch,SetStateAction} from 'react';
 
 type Props={
  categories:Cat[];products:Product[];customers:Customer[];form:Form;setForm:Dispatch<SetStateAction<Form>>;
- cart:Line[];setCart:Dispatch<SetStateAction<Line[]>>;addProduct:(p:Product,f:SaleFormat,q:number)=>void;
+ cart:Line[];setCart:Dispatch<SetStateAction<Line[]>>;addProduct:(p:Product,f:SaleFormat,q:number,overridePrice?:number)=>void;
  search:string;setSearch:(s:string)=>void;customerSearch:string;setCustomerSearch:(s:string)=>void;
  total:number;subtotal:number;busy:boolean;admin:boolean;editing:boolean;notice:string;
  onPause:()=>void;onDiscard:()=>void;onSave:()=>Promise<void>;
@@ -21,14 +22,26 @@ export default function MobileDelivery(p:Props){
  const [selected,setSelected]=useState<Product|null>(null);
  const [format,setFormat]=useState<SaleFormat>('unidade');
  const [qty,setQty]=useState('1');
+ const [unitPrice,setUnitPrice]=useState('');
+ const [popularity,setPopularity]=useState<Record<string,number>>({});
+ const [rankingStatus,setRankingStatus]=useState<'loading'|'ready'|'unavailable'>('loading');
+ useEffect(()=>{
+  let live=true;
+  void (async()=>{try{const {data,error}=await supabase.rpc('delivery_popular_products');if(error)throw error;if(live){setPopularity(Object.fromEntries((data||[]).map((r:{product_id:string;quantity:number})=>[r.product_id,Number(r.quantity)])));setRankingStatus('ready')}}catch{if(live)setRankingStatus('unavailable')}})();
+  return()=>{live=false};
+ },[]);
  const [error,setError]=useState('');
  const scroll=useRef<HTMLDivElement>(null);
  const saving=useRef(false);
  const count=p.cart.reduce((n,l)=>n+l.quantity,0);
  const findProducts=useMemo(()=>{
   const q=norm(p.search);
-  return p.products.filter(x=>x.active&&(category==='all'||(category==='none'?x.category_id===null||!p.categories.some(c=>c.id===x.category_id):x.category_id===category))&&[x.name,x.barcode,x.fardo_barcode,x.sku].some(v=>norm(String(v||'')).includes(q)));
- },[p.products,p.categories,p.search,category]);
+  return p.products.filter(x=>x.active&&(category==='all'||(category==='none'?x.category_id===null||!p.categories.some(c=>c.id===x.category_id):x.category_id===category))&&[x.name,x.barcode,x.fardo_barcode,x.sku].some(v=>norm(String(v||'')).includes(q))).sort((a,b)=>{
+   if(category==='all'&&!q){const diff=(popularity[b.id]||0)-(popularity[a.id]||0);if(diff)return diff}
+   if(q){const exact=(x:Product)=>[x.name,x.barcode,x.fardo_barcode,x.sku].some(v=>norm(String(v||''))===q)?0:norm(x.name).startsWith(q)?1:2;const diff=exact(a)-exact(b);if(diff)return diff}
+   return a.name.localeCompare(b.name,'pt-BR');
+  });
+ },[p.products,p.categories,p.search,category,popularity]);
  const customerMatches=useMemo(()=>{
   const q=norm(p.customerSearch),digits=q.replace(/\D/g,'');
   if(!q)return [];
@@ -52,17 +65,25 @@ export default function MobileDelivery(p:Props){
   if(to!=='products'&&!p.cart.length){setError('Adicione pelo menos um produto.');return}
   setError('');setStep(to);scroll.current?.scrollTo(0,0);
  }
+ function defaultPrice(x:Product,f:SaleFormat){return p.cart.find(l=>l.product.id===x.id&&l.sale_format===f)?.unit_price??price(x,f)}
  function openProduct(x:Product){
   if(p.busy)return;
-  setSelected(x);setFormat(x.fardo_enabled&&x.fardo_barcode&&x.fardo_barcode===p.search.trim()?'fardo':'unidade');setQty('1');setError('');
+  const f=x.fardo_enabled&&x.fardo_barcode&&x.fardo_barcode===p.search.trim()?'fardo':'unidade';
+  setSelected(x);setFormat(f);setUnitPrice(defaultPrice(x,f).toFixed(2).replace('.',','));setQty('1');setError('');
  }
+ function chooseFormat(f:SaleFormat){
+  if(!selected)return;
+  setFormat(f);setUnitPrice(defaultPrice(selected,f).toFixed(2).replace('.',','));setError('');
+ }
+ const enteredPrice=Number(unitPrice.trim().replace(',','.'));
  function add(){
   if(!selected||p.busy)return;
   const n=Number(qty);
   const existing=p.cart.find(l=>l.product.id===selected.id&&l.sale_format===format);
   if(!/^\d{1,6}$/.test(qty.trim())||!Number.isSafeInteger(n)||n<1||n+(existing?.quantity||0)>100000){setError('Informe uma quantidade inteira válida.');return}
   if(format==='fardo'&&!selected.fardo_enabled){setError('Este produto não é vendido em fardo.');return}
-  p.addProduct(selected,format,n);
+  if(p.admin&&(!unitPrice.trim()||!/^\d{1,6}([,.]\d{1,2})?$/.test(unitPrice.trim())||!Number.isFinite(enteredPrice)||enteredPrice<0||enteredPrice>999999)){setError('Informe um preço válido com até duas casas decimais.');return}
+  p.addProduct(selected,format,n,p.admin?enteredPrice:undefined);
   setSelected(null);setError('');
  }
  function adjust(l:Line,delta:number){
@@ -91,6 +112,7 @@ export default function MobileDelivery(p:Props){
     </section>
     <section className="mdv-card"><h3>Adicionar produtos</h3><input type="search" aria-label="Buscar produto" placeholder="Buscar produto ou código" autoComplete="off" disabled={p.busy} value={p.search} onChange={e=>{p.setSearch(e.target.value);setLimit(30)}}/>
      <div className="mdv-categories"><button type="button" className={category==='all'?'active':''} onClick={()=>{setCategory('all');setLimit(30)}}>Todos</button>{p.categories.filter(c=>c.active).map(c=><button type="button" key={c.id} className={category===c.id?'active':''} onClick={()=>{setCategory(c.id);setLimit(30)}}>{c.icon||'📦'} {c.name}</button>)}<button type="button" className={category==='none'?'active':''} onClick={()=>{setCategory('none');setLimit(30)}}>Sem categoria</button></div>
+     {category==='all'&&!p.search.trim()&&<p className="mdv-popular-label">{rankingStatus==='ready'?'Mais vendidos no Delivery · últimos 30 dias':rankingStatus==='loading'?'Carregando mais vendidos…':'Produtos em ordem alfabética'}</p>}
      <div className="mdv-products">{findProducts.slice(0,limit).map(x=><button className="mdv-product" type="button" key={x.id} disabled={p.busy} onClick={()=>openProduct(x)}><span className="mdv-product-icon">{p.categories.find(c=>c.id===x.category_id)?.icon||'📦'}</span><span className="mdv-product-info"><b>{x.name}</b><small>{cash(Number(x.sale_price))}{x.fardo_enabled?' · também em fardo':''}</small></span><span className="mdv-plus" aria-hidden="true">+</span></button>)}{!findProducts.length&&<p className="mdv-muted">Nenhum produto encontrado.</p>}{findProducts.length>limit&&<button className="mdv-secondary" type="button" onClick={()=>setLimit(n=>n+30)}>Mostrar mais produtos</button>}</div>
     </section>
    </>}
@@ -107,6 +129,6 @@ export default function MobileDelivery(p:Props){
    <button className="mdv-discard" type="button" disabled={p.busy} onClick={p.onDiscard}>Descartar venda</button>
   </div>
   <footer className="mdv-footer"><div><small>{count} itens · Total</small><strong>{cash(p.total)}</strong></div><button type="button" disabled={p.busy||!p.cart.length} onClick={()=>step==='products'?move('cart'):step==='cart'?move('payment'):void save()}>{p.busy?'Salvando...':step==='products'?'Ver carrinho →':step==='cart'?'Pagamento →':p.editing?'Salvar alterações':'Finalizar venda'}</button></footer>
-  {selected&&<div className="mdv-sheet-backdrop" onClick={()=>{if(!p.busy)setSelected(null)}}><section role="dialog" aria-modal="true" aria-label="Adicionar produto" className="mdv-sheet" onClick={e=>e.stopPropagation()}><div className="mdv-sheet-head"><h3>{selected.name}</h3><button type="button" onClick={()=>setSelected(null)} aria-label="Fechar">×</button></div>{selected.fardo_enabled&&<div className="mdv-methods">{(['unidade','fardo'] as const).map(f=><button key={f} type="button" className={format===f?'active':''} aria-pressed={format===f} onClick={()=>setFormat(f)}>{f==='unidade'?'Unidade':'Fardo · '+selected.units_per_fardo+' un.'}<b>{cash(price(selected,f))}</b></button>)}</div>}<label>Quantidade</label><div className="mdv-qty"><button type="button" onClick={()=>setQty(String(clamp(Number(qty)-1)))} aria-label="Diminuir">−</button><input aria-label="Quantidade" inputMode="numeric" value={qty} onChange={e=>setQty(e.target.value)}/><button type="button" onClick={()=>setQty(String(clamp(Number(qty)+1)))} aria-label="Aumentar">+</button></div>{error&&<p className="mdv-error" role="alert">{error}</p>}<button className="mdv-add" type="button" disabled={p.busy} onClick={add}>Adicionar · {cash(price(selected,format)*(Number(qty)||0))}</button></section></div>}
+  {selected&&<div className="mdv-sheet-backdrop" onClick={()=>{if(!p.busy)setSelected(null)}}><section role="dialog" aria-modal="true" aria-label="Adicionar produto" className="mdv-sheet" onClick={e=>e.stopPropagation()}><div className="mdv-sheet-head"><h3>{selected.name}</h3><button type="button" onClick={()=>setSelected(null)} aria-label="Fechar">×</button></div>{selected.fardo_enabled&&<div className="mdv-methods">{(['unidade','fardo'] as const).map(f=><button key={f} type="button" className={format===f?'active':''} aria-pressed={format===f} onClick={()=>chooseFormat(f)}>{f==='unidade'?'Unidade':'Fardo · '+selected.units_per_fardo+' un.'}<b>{cash(price(selected,f))}</b></button>)}</div>}<label>Quantidade</label><div className="mdv-qty"><button type="button" onClick={()=>setQty(String(clamp(Number(qty)-1)))} aria-label="Diminuir">−</button><input aria-label="Quantidade" inputMode="numeric" value={qty} onChange={e=>setQty(e.target.value)}/><button type="button" onClick={()=>setQty(String(clamp(Number(qty)+1)))} aria-label="Aumentar">+</button></div>{p.admin?<label className="mdv-unit-price">Preço por {format==='fardo'?'fardo':'unidade'} (R$)<input inputMode="decimal" value={unitPrice} onFocus={e=>e.target.select()} onChange={e=>setUnitPrice(e.target.value)}/><small>Altera somente o preço deste item na venda.{p.cart.some(l=>l.product.id===selected.id&&l.sale_format===format)?' O novo preço será aplicado a toda a quantidade deste item no carrinho.':''}</small></label>:<div className="mdv-muted">Preço por {format==='fardo'?'fardo':'unidade'}: {cash(price(selected,format))}</div>}{error&&<p className="mdv-error" role="alert">{error}</p>}<button className="mdv-add" type="button" disabled={p.busy} onClick={add}>Adicionar · {cash((p.admin&&Number.isFinite(enteredPrice)?enteredPrice:price(selected,format))*(Number(qty)||0))}</button></section></div>}
  </div>;
 }
