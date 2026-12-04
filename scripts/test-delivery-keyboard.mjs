@@ -59,10 +59,10 @@ test('nova venda Delivery permanece aberta somente após confirmação do banco'
  const reset=save.indexOf("resetSale('delivery')",saved);
  assert.ok(reset>saved);
  assert.match(save,/if\(editing\)\{[\s\S]*?setSaleOpen\(false\);setEditing\(null\);setNotice\('Alterações do pedido salvas\.'\);[\s\S]*?else\{[\s\S]*?nextDeliveryFocus\.current=true;\s*resetSale\('delivery'\)/);
- assert.match(save,/if\(settings\.auto_print&&savedId&&!editing\)\{[\s\S]*?\.eq\('id',savedId\)[\s\S]*?await print\(orderForReceipt as Order\)/);
+ assert.match(save,/if\(settings\.auto_print&&savedId&&!editing&&saleChannel==='balcao'\)\{[\s\S]*?\.eq\('id',savedId\)[\s\S]*?await print\(orderForReceipt as Order,true\)/);
  assert.match(app,/if\(!nextDeliveryFocus\.current\|\|busy\|\|!saleOpen\|\|saleChannel!=='delivery'/);
  assert.match(app,/const input=deliveryCustomerRef\.current;\s*if\(input&&input\.isConnected\)\{\s*input\.focus\(\);\s*nextDeliveryFocus\.current=false/);
- assert.match(app,/if\(o\.channel==='delivery'&&deliveryCustomerRef\.current\?\.isConnected/);
+ assert.match(app,/else if\(o\.channel==='delivery'&&deliveryCustomerRef\.current\?\.isConnected/);
 });
 
 test('F2 alterna Balcão para Delivery sem descartar a venda',()=>{
@@ -71,4 +71,12 @@ test('F2 alterna Balcão para Delivery sem descartar a venda',()=>{
  assert.match(app,/function openSale\(channel:[\s\S]*?if\(saleOpen\)pauseSale\(\)/);
  assert.match(app,/<kbd>F2<\/kbd> Abrir Delivery/);
  assert.doesNotMatch(app,/<kbd>F2<\/kbd> Nova venda/);
+});
+
+test('Delivery gera cupom na central, não imprime automaticamente no celular',()=>{
+ assert.match(app,/localStorage\.getItem\('geladao\.delivery-print-terminal'\)/);
+ assert.match(app,/if\(settings\.auto_print&&savedId&&!editing&&saleChannel==='balcao'\)/);
+ assert.match(app,/sb\.rpc\('claim_delivery_print'\)/);
+ assert.match(app,/await printReceipt\(order as Order,true\)/);
+ assert.match(app,/sb\.rpc\('finish_delivery_print'/);
 });
