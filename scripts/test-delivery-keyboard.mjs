@@ -59,7 +59,7 @@ test('nova venda Delivery permanece aberta somente após confirmação do banco'
  const reset=save.indexOf("resetSale('delivery')",saved);
  assert.ok(reset>saved);
  assert.match(save,/if\(editing\)\{[\s\S]*?setSaleOpen\(false\);setEditing\(null\);setNotice\('Alterações do pedido salvas\.'\);[\s\S]*?else\{[\s\S]*?nextDeliveryFocus\.current=true;\s*resetSale\('delivery'\)/);
- assert.match(save,/if\(settings\.auto_print&&savedId&&!editing&&saleChannel==='balcao'\)\{[\s\S]*?\.eq\('id',savedId\)[\s\S]*?await print\(orderForReceipt as Order,true\)/);
+ assert.match(save,/if\(settings\.auto_print&&savedId&&!editing&&\(saleChannel==='balcao'\|\|\(saleChannel==='delivery'&&!mobileDelivery\)\)\)\{[\s\S]*?\.eq\('id',savedId\)[\s\S]*?await print\(orderForReceipt as Order,true\)/);
  assert.match(app,/if\(!nextDeliveryFocus\.current\|\|busy\|\|!saleOpen\|\|saleChannel!=='delivery'/);
  assert.match(app,/const input=deliveryCustomerRef\.current;\s*if\(input&&input\.isConnected\)\{\s*input\.focus\(\);\s*nextDeliveryFocus\.current=false/);
  assert.match(app,/else if\(o\.channel==='delivery'&&deliveryCustomerRef\.current\?\.isConnected/);
@@ -75,7 +75,7 @@ test('F2 alterna Balcão para Delivery sem descartar a venda',()=>{
 
 test('Delivery gera cupom na central, não imprime automaticamente no celular',()=>{
  assert.match(app,/localStorage\.getItem\('geladao\.delivery-print-terminal'\)/);
- assert.match(app,/if\(settings\.auto_print&&savedId&&!editing&&saleChannel==='balcao'\)/);
+ assert.match(app,/if\(settings\.auto_print&&savedId&&!editing&&\(saleChannel==='balcao'\|\|\(saleChannel==='delivery'&&!mobileDelivery\)\)\)/);
  assert.match(app,/sb\.rpc\('claim_delivery_print'\)/);
  assert.match(app,/await printReceipt\(order as Order,true\)/);
  assert.match(app,/sb\.rpc\('finish_delivery_print'/);
@@ -104,4 +104,14 @@ test('lista Todos ordena por popularidade e permite editar preço antes de adici
  assert.match(mobile,/className="mdv-unit-price"/);
  assert.match(app,/const customPrice=admin&&overridePrice!==undefined/);
  assert.match(app,/unit_price:customPrice\?\?priceFor\(p,format\)/);
+});
+
+test('Delivery desktop imprime direto com reserva do pedido e celular permanece na fila',()=>{
+ assert.match(app,/saleChannel==='delivery'&&!mobileDelivery/);
+ const save=app.slice(app.indexOf('async function saveSale('),app.indexOf('const requestId=useRef('));
+ assert.ok(save.indexOf('await print(orderForReceipt as Order,true)')<save.indexOf('await refresh()'));
+ const printer=app.slice(app.indexOf('async function print(o:Order'),app.indexOf('async function printReceipt('));
+ assert.match(printer,/sb\.rpc\('claim_delivery_print',\{p_order_id:o\.id\}\)/);
+ assert.match(printer,/else if\(automatic\)\{setNotice\('Cupom já processado/);
+ assert.match(printer,/if\(claim\)await completeDeliveryPrint\(claim,submitted\)/);
 });
