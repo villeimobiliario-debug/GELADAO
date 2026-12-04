@@ -947,13 +947,14 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   if(lines.length!==(data||[]).length)throw Error('Produto de algum item não está disponível no cadastro.');
   requestId.current=crypto.randomUUID();setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
  }catch(err){showError(err)}finally{setLoading(false)}}
- function addProduct(p:Product,format:SaleFormat='unidade',quantity=1){
+ function addProduct(p:Product,format:SaleFormat='unidade',quantity=1,overridePrice?:number){
+  const customPrice=admin&&overridePrice!==undefined&&Number.isFinite(overridePrice)&&overridePrice>=0&&overridePrice<=999999?Math.round(overridePrice*100)/100:undefined;
   if(format==='fardo'&&!p.fardo_enabled){setDeliveryError('Este produto não está cadastrado para venda em fardos.');return}
   if(!Number.isSafeInteger(quantity)||quantity<1||quantity>100000){setDeliveryError('Informe uma quantidade inteira entre 1 e 100.000.');return}
   setCart(lines=>{
    const existing=lines.find(x=>x.product.id===p.id&&x.sale_format===format);
-   return existing?lines.map(x=>x.product.id===p.id&&x.sale_format===format?{...x,quantity:x.quantity+quantity}:x):
-    [...lines,{product:p,quantity,unit_price:priceFor(p,format),sale_format:format,units_per_fardo:format==='fardo'?p.units_per_fardo:1}]
+   return existing?lines.map(x=>x.product.id===p.id&&x.sale_format===format?{...x,quantity:x.quantity+quantity,...(customPrice!==undefined?{unit_price:customPrice}:{})}:x):
+    [...lines,{product:p,quantity,unit_price:customPrice??priceFor(p,format),sale_format:format,units_per_fardo:format==='fardo'?p.units_per_fardo:1}]
   });
   setProductSearch('');setDeliveryPendingProductId(null);setDeliveryQty('1');
   setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');
