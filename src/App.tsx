@@ -51,6 +51,8 @@ const sortedMatchingProducts=(products:Product[],query:string,max:number)=>produ
  .slice(0,max);
 
 type Form={customer_id:string;customer_name:string;customer_phone:string;street:string;neighborhood:string;house_number:string;complement:string;note:string;delivery_fee:string;discount:string;payment_method:string;paid:boolean;collect_on_delivery:boolean;delivery_collection_amount:string};
+type DeliveryPrintClaim={status:'claimed';orderId:string;token:string}|{status:'manual'|'busy'};
+type DeliveryPrintStatus={pending:number;review:number;printing:number};
 type Settings={store_name:string;store_subtitle:string;store_phone:string|null;store_address:string|null;receipt_footer:string|null;auto_print:boolean;pix_key:string;pix_receiver:string;pix_city:string;pix_key_type:'auto'|'phone'|'cpf'|'cnpj'|'email'|'random'};
 type SaleDraft={
  requestId:ReturnType<Crypto['randomUUID']>;
@@ -550,6 +552,12 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
 
 function App(){
  const [user,setUser]=useState<User|null>(null),[authReady,setAuthReady]=useState(false);
+ const [deliveryPrintTerminal,setDeliveryPrintTerminal]=useState(()=>{try{return localStorage.getItem('geladao.delivery-print-terminal')==='1'}catch{return false}});
+ const [deliveryPrintStatus,setDeliveryPrintStatus]=useState<DeliveryPrintStatus|null>(null);
+ const [deliveryPrintOnline,setDeliveryPrintOnline]=useState(false);
+ const [deliveryPrintMessage,setDeliveryPrintMessage]=useState('');
+ const printLock=useRef(false);
+ const printerRuntime=useRef({enabled:false,ready:false,active:false});
  const [staff,setStaff]=useState<Staff|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false);
  const [invalidRecoveryLink]=useState(()=>recoveryLinkError(window.location.search,window.location.hash));
  const [authMode,setAuthMode]=useState<'login'|'forgot'|'recovery'>(()=>invalidRecoveryLink?'forgot':new URLSearchParams(window.location.search).get('recover')==='1'?'recovery':'login');
@@ -1136,11 +1144,11 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       nextDeliveryFocus.current=true;
       resetSale('delivery');
       if(deliveryDetailsRef.current)deliveryDetailsRef.current.open=false;
-      setNotice('Pedido finalizado. Pronto para a próxima venda.');
+      setNotice('Pedido finalizado. Cupom na fila da central de impressão.');
      }
     }
    await refresh();
-   if(settings.auto_print&&savedId&&!editing){
+   if(settings.auto_print&&savedId&&!editing&&saleChannel==='balcao'){
     const {data:orderForReceipt,error:receiptError}=await sb.from('orders').select('*').eq('id',savedId).single();
     if(receiptError||!orderForReceipt){
      setNotice('Venda salva, mas não foi possível preparar o cupom automático. Use Reimprimir.');
@@ -1170,7 +1178,36 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    showError(err);
   }finally{setExcludingOrders(false)}
  }
- async function print(o:Order){setNotice('Preparando cupom #'+o.order_number+' para a impressora de 80 mm...');try{
+ function configureDeliveryPrinter(enabled:boolean){
+  try{localStorage.setItem('geladao.delivery-print-terminal',enabled?'1':'0')}catch{}
+  printerRuntime.current.enabled=enabled;
+  setDeliveryPrintTerminal(enabled);
+  setDeliveryPrintMessage('');
+ }
+ async function completeDeliveryPrint(claim:Extract<DeliveryPrintClaim,{status:'claimed'}>,submitted:boolean){
+  const {data,error}=await sb.rpc('finish_delivery_print',{p_order_id:claim.orderId,p_token:claim.token,p_submitted:submitted});
+  if(error||data!==true)throw Error('Não foi possível atualizar o estado da impressão. Confira a fila antes de reimprimir.');
+ }
+ async function print(o:Order){
+  if(printLock.current){setNotice('Uma impressão está em andamento. Tente novamente.');return}
+  printLock.current=true;
+  let claim:Extract<DeliveryPrintClaim,{status:'claimed'}>|null=null;
+  let submitted=false;
+  try{
+   if(o.channel==='delivery'){
+    const {data,error}=await sb.rpc('claim_delivery_print',{p_order_id:o.id});if(error)throw error;
+    const job=data as DeliveryPrintClaim|null;
+    if(job?.status==='busy'){setNotice('Este pedido está sendo impresso em outro terminal. Confira o cupom antes de reimprimir.');return}
+    if(job?.status==='claimed')claim=job;
+   }
+   submitted=await printReceipt(o);
+   if(claim)await completeDeliveryPrint(claim,submitted);
+  }catch(err){setNotice(readableError(err));if(claim&&!submitted)await completeDeliveryPrint(claim,false).catch(()=>{})}
+  finally{printLock.current=false}
+ }
+ async function printReceipt(o:Order,remote=false):Promise<boolean>{
+  let submitted=false;
+  if(!remote)setNotice('Preparando cupom #'+o.order_number+' para a impressora de 80 mm...');try{
    const [{data,error},{data:paymentParts,error:payError},{data:creditSummary,error:creditError}]=await Promise.all([
     sb.from('order_items').select('*').eq('order_id',o.id),
     sb.from('order_payments').select('method,amount,tendered_amount,change_amount').eq('order_id',o.id).order('sequence'),
@@ -1195,36 +1232,81 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     await new Promise<void>(resolve=>{
     let finished=false;
     const finish=()=>{if(finished)return;finished=true;window.clearTimeout(loadTimeout);resolve()};
-    const loadTimeout=window.setTimeout(()=>{cleanup();setNotice('Não foi possível preparar o cupom. Use Reimprimir.');finish()},10000);
+    const loadTimeout=window.setTimeout(()=>{cleanup();if(!remote)setNotice('Não foi possível preparar o cupom. Use Reimprimir.');finish()},10000);
     frame.onload=()=>{
      if(finished)return;
      window.clearTimeout(loadTimeout);
     window.setTimeout(()=>{
      const printWindow=frame.contentWindow;
-     if(!printWindow){cleanup();setNotice('Não foi possível preparar o cupom. Use Reimprimir.');finish();return}
+      const previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+     if(!printWindow){cleanup();if(!remote)setNotice('Não foi possível preparar o cupom. Use Reimprimir.');finish();return}
      try{
       printWindow.addEventListener('afterprint',()=>{
         if(document.activeElement===frame){
-          if(o.channel==='delivery'&&deliveryCustomerRef.current?.isConnected&&!document.querySelector('.counter-pay-overlay,.counter-remove-overlay'))deliveryCustomerRef.current.focus();
+          if(remote&&previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+           else if(o.channel==='delivery'&&deliveryCustomerRef.current?.isConnected&&!document.querySelector('.counter-pay-overlay,.counter-remove-overlay'))deliveryCustomerRef.current.focus();
           else if(counterSearchRef.current?.isConnected&&!document.querySelector('.counter-pay-overlay,.counter-remove-overlay,.sale-overlay'))counterSearchRef.current.focus({preventScroll:true});
          }
         window.setTimeout(cleanup,2000);
        },{once:true});
        printWindow.focus();
       printWindow.print();
-      setNotice('Impressão do pedido #'+o.order_number+' solicitada ao navegador. Se não sair papel, confira a impressora e use Reimprimir.');
+       submitted=true;
+       if(remote&&document.activeElement===frame&&previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+       if(!remote)setNotice('Impressão do pedido #'+o.order_number+' solicitada ao navegador. Se não sair papel, confira a impressora e use Reimprimir.');
      }catch(error){
       cleanup();
-      setNotice('Impressão bloqueada pelo navegador. Verifique a configuração e use Reimprimir.');
+      if(!remote)setNotice('Impressão bloqueada pelo navegador. Verifique a configuração e use Reimprimir.');
       }finally{finish()}
      },180);
    };
-   frame.onerror=()=>{cleanup();setNotice('Não foi possível abrir o cupom. Use Reimprimir.');finish()};
+   frame.onerror=()=>{cleanup();if(!remote)setNotice('Não foi possível abrir o cupom. Use Reimprimir.');finish()};
    frame.srcdoc=html;
    document.body.appendChild(frame);
    window.setTimeout(cleanup,120000);
     });
-   }catch(err){showError(err);setNotice('Falha ao preparar o cupom. A venda foi preservada; use Reimprimir.')}}
+   }catch(err){if(!remote){showError(err);setNotice('Falha ao preparar o cupom. A venda foi preservada; use Reimprimir.')}}
+  return submitted;
+ }
+ // The enabled browser polls independently of the selected page.
+ printerRuntime.current={enabled:deliveryPrintTerminal,ready:Boolean(user&&staff?.active&&authReady&&authMode==='login'),active:!busy&&!counterPaymentOpen&&!counterRemoveOpen&&!newCustomer&&!newProduct&&!saveSaleLock.current};
+ useEffect(()=>{
+  if(!deliveryPrintTerminal||!user||!staff?.active||!authReady||authMode!=='login'){setDeliveryPrintOnline(false);setDeliveryPrintStatus(null);return}
+  let stopped=false;let timer:number|undefined;
+  const poll=async()=>{
+   if(stopped)return;
+   try{
+    const runtime=printerRuntime.current;
+    if(!runtime.enabled||!runtime.ready||document.visibilityState!=='visible'||!navigator.onLine){setDeliveryPrintOnline(false);return}
+    const {data:status,error:statusError}=await sb.rpc('delivery_print_status');
+    if(statusError)throw statusError;
+    if(stopped)return;
+    setDeliveryPrintStatus(status as DeliveryPrintStatus);setDeliveryPrintOnline(true);
+    if(!status?.pending||!printerRuntime.current.active||printLock.current||saveSaleLock.current||!printerRuntime.current.enabled)return;
+    printLock.current=true;
+    let claim:Extract<DeliveryPrintClaim,{status:'claimed'}>|null=null;
+    let submitted=false;
+    try{
+     const {data,error}=await sb.rpc('claim_delivery_print');if(error)throw error;
+     if(!data||data.status!=='claimed')return;
+     claim=data as Extract<DeliveryPrintClaim,{status:'claimed'}>;
+     const {data:order,error:orderError}=await sb.from('orders').select('*').eq('id',claim.orderId).eq('status','active').single();
+     if(orderError||!order)throw Error('Pedido não está disponível para impressão.');
+     if(stopped||!printerRuntime.current.enabled||!printerRuntime.current.ready)throw Error('Terminal desativado. Confira o pedido na fila.');
+     submitted=await printReceipt(order as Order,true);
+     await completeDeliveryPrint(claim,submitted);
+     if(!stopped)setDeliveryPrintMessage(submitted?'Cupom #'+order.order_number+' enviado à impressora.':'Confira o cupom #'+order.order_number+' e use Reimprimir se necessário.');
+    }catch(err){
+     if(claim&&!submitted)await completeDeliveryPrint(claim,false).catch(()=>{});
+     if(!stopped)setDeliveryPrintMessage(readableError(err));
+    }finally{printLock.current=false}
+   }catch(err){if(!stopped){setDeliveryPrintOnline(false);setDeliveryPrintMessage(readableError(err))}}
+   finally{if(!stopped)timer=window.setTimeout(poll,4000)}
+  };
+  void poll();
+  return()=>{stopped=true;if(timer!==undefined)window.clearTimeout(timer)};
+ },[deliveryPrintTerminal,user?.id,staff?.active,authReady,authMode,settings.store_name,settings.store_subtitle,settings.store_phone,settings.store_address,settings.receipt_footer]);
+
  async function saveProduct(e:FormEvent){e.preventDefault();if(!admin)return;setBusy(true);try{
  const record={name:productForm.name.trim(),category_id:productForm.category_id?Number(productForm.category_id):null,
  barcode:productForm.barcode||null,sku:productForm.sku||null,unit:productForm.unit,
@@ -1757,7 +1839,8 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   <small>Verifique se a chave pertence à conta correta antes de usar o QR Code em vendas reais.</small>
  </fieldset><label className="settings-print-option"><input type="checkbox" checked={Boolean(settings.auto_print)}
  disabled={!admin} onChange={e=>setSettings(v=>({...v,auto_print:e.target.checked}))}/>
- Solicitar impressão automática do cupom após salvar uma venda</label>
+ Solicitar impressão automática do cupom de Balcão após salvar uma venda</label>
+  <fieldset className="settings-delivery-printer"><legend>Impressão remota do Delivery</legend><label className="settings-print-option"><input type="checkbox" checked={deliveryPrintTerminal} onChange={e=>configureDeliveryPrinter(e.target.checked)}/> Usar este navegador como central de impressão do Delivery</label><p>Ative somente no computador ligado à impressora térmica. A opção é salva neste navegador, sem afetar o celular. Mantenha o sistema aberto e conectado à internet.</p>{deliveryPrintTerminal&&<p role="status"><b>{deliveryPrintOnline?'Central conectada':'Central aguardando conexão'}</b>{deliveryPrintStatus?' · '+deliveryPrintStatus.pending+' na fila · '+deliveryPrintStatus.review+' para conferir':''}</p>}{deliveryPrintMessage&&<small role="status">{deliveryPrintMessage}</small>}</fieldset>
  <p>A impressão utiliza cupom de 80 mm e não abre outra aba. No Chrome convencional ainda pode aparecer a prévia: impressão sem diálogo exige configuração local de modo quiosque ou política gerenciada, além da impressora térmica definida como padrão. O navegador não confirma se o papel saiu; se houver problema, use Reimprimir.</p>{admin&&<button className="primary">Salvar configurações</button>}</form>{admin&&<div className="staff-panel"><h3>Usuários e permissões</h3><p>O usuário deve solicitar acesso primeiro. Apenas administradores podem liberar ou bloquear a conta.</p><form className="staff-form" onSubmit={manageStaff}><label>E-mail cadastrado<input type="email" required value={memberEmail} onChange={e=>setMemberEmail(e.target.value)} placeholder="usuario@exemplo.com"/></label><label>Perfil<select value={memberRole} onChange={e=>setMemberRole(e.target.value)}><option value="operador">Operador</option><option value="admin">Administrador</option></select></label><label>Status<select value={memberActive?'ativo':'inativo'} onChange={e=>setMemberActive(e.target.value==='ativo')}><option value="ativo">Ativo</option><option value="inativo">Bloqueado</option></select></label><button className="primary" disabled={busy}>Salvar permissão</button></form><div className="staff-list">{staffMembers.map(m=><div className="line-row" key={m.user_id}><strong>{m.display_name||m.user_id.slice(0,8)}</strong><span>{m.role==='admin'?'Administrador':'Operador'} · {m.active?'Ativo':'Bloqueado'}</span></div>)}</div></div>}</section>}
  <footer className="main-footer">GELADÃO · Uma unidade · {loading?'Atualizando dados...':'Dados protegidos por autenticação e RLS'}</footer></main>
  <nav className="mobile-bottom-nav" aria-label="Navegação principal no celular">
@@ -1784,7 +1867,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     <header className="counter-topbar">
      <div className="counter-brand"><strong>GELADÃO</strong><i aria-hidden="true"/></div>
      <div className="counter-attendant"><span aria-hidden="true">♙</span> Atendente: <b>{staff.display_name||user.email||'Operador'}</b></div>
-     <div className="counter-top-meta"><span>▦ {counterClock.toLocaleDateString('pt-BR')}</span><span>◷ {counterClock.toLocaleTimeString('pt-BR')}</span></div>
+     <div className="counter-top-meta">{deliveryPrintTerminal&&<span className={'counter-print-indicator '+(deliveryPrintOnline?'online':'')} title={deliveryPrintMessage||'Central de impressão do Delivery'} role="status">● Delivery {deliveryPrintOnline?'impressão ativa':'aguardando'}{deliveryPrintStatus?.review?' · '+deliveryPrintStatus.review+' conferir':''}</span>}<span>▦ {counterClock.toLocaleDateString('pt-BR')}</span><span>◷ {counterClock.toLocaleTimeString('pt-BR')}</span></div>
     </header>
     <div className="counter-product-banner">
      <span aria-hidden="true" className="counter-product-tag">◇</span>
