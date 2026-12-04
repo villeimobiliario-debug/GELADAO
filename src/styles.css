@@ -4243,3 +4243,85 @@ thead th{background:#fbfcfe}
 .counter-top-meta .counter-print-indicator{font-size:11px;font-weight:800;color:#a9bcd6;white-space:nowrap}
 .counter-top-meta .counter-print-indicator.online{color:#4cddb0}
 @media(max-width:900px){.counter-top-meta .counter-print-indicator{white-space:normal;font-size:10px}}
+
+/* Delivery mobile dedicado: sem interferência nas telas e atalhos desktop. */
+.mdv-overlay{position:fixed;inset:0;z-index:150;display:flex;flex-direction:column;background:#edf2f8;color:#173454;width:100%;height:100dvh;overflow:hidden;box-sizing:border-box;font-size:15px}
+.mdv-overlay *{box-sizing:border-box}
+.mdv-overlay button{cursor:pointer;touch-action:manipulation}
+.mdv-overlay button:disabled{opacity:.5;cursor:default}
+.mdv-header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#132843;color:white;padding:calc(11px + env(safe-area-inset-top,0px)) 16px 12px}
+.mdv-header small{display:block;color:#b9cce6;font-size:10px;font-weight:800;letter-spacing:1px}
+.mdv-header h2{margin:3px 0 0;color:white;font-size:21px;font-weight:850}
+.mdv-header button{border:1px solid #587392;background:#243e60;color:white;border-radius:9px;min-height:42px;padding:8px 12px;font-weight:750;white-space:nowrap}
+.mdv-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:8px 10px;background:#fff;border-bottom:1px solid #dce6f3;flex:none}
+.mdv-steps button{padding:10px 4px;min-height:42px;font-size:12px;font-weight:800;border:0;border-radius:8px;background:#edf2f9;color:#617995;white-space:nowrap}
+.mdv-steps button.current{background:#163c78;color:white}
+.mdv-scroll{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:12px;padding:12px;scroll-padding:12px}
+.mdv-card{background:white;border:1px solid #dce6f3;border-radius:14px;display:flex;flex-direction:column;gap:12px;padding:14px;flex:none;min-width:0}
+.mdv-card h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;color:#173454;font-size:17px;font-weight:850}
+.mdv-card h3 small{color:#74869c;font-size:11px;font-weight:650}
+.mdv-overlay input:not([type=checkbox]),.mdv-overlay textarea{border:1px solid #ccd9ea;background:#f9fbfe;color:#163454;font-size:16px;border-radius:9px;width:100%;min-width:0;min-height:45px;padding:10px 12px;box-shadow:none}
+.mdv-overlay input:focus,.mdv-overlay textarea:focus{outline:2px solid #6da5e9;outline-offset:1px}
+.mdv-overlay label{display:grid;gap:6px;color:#345273;font-size:13px;font-weight:750;min-width:0}
+.mdv-overlay label small{font-weight:500;color:#70849a}
+.mdv-overlay details summary{padding:9px 0;color:#34639d;font-size:13px;font-weight:750;cursor:pointer}
+.mdv-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mdv-overlay details .mdv-fields{padding-top:8px}
+.mdv-customer-list{display:grid;gap:5px;max-height:250px;overflow:auto}
+.mdv-customer-list button{display:flex;flex-direction:column;align-items:flex-start;padding:10px;border:1px solid #dbe5f3;background:#f6f9fd;border-radius:8px;text-align:left;color:#173454;min-height:44px}
+.mdv-customer-list button small{color:#71869c}
+.mdv-customer-list .mdv-new-customer{background:#e9f2ff;color:#16457e;font-weight:750;overflow-wrap:anywhere}
+.mdv-selected{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#eaf8ef;padding:10px;border-radius:8px;color:#216c45}
+.mdv-selected>div{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.mdv-selected small{font-size:12px}
+.mdv-selected button{background:white;border:1px solid #afd5bd;border-radius:7px;color:#216c45;padding:7px 10px;min-height:40px;font-weight:700}
+.mdv-categories{display:flex;gap:6px;overflow-x:auto;flex:none;padding:2px 0 5px;scrollbar-width:thin}
+.mdv-categories button{flex:none;white-space:nowrap;border:1px solid #d8e4f3;background:#f0f5fb;color:#35567d;border-radius:18px;padding:8px 13px;min-height:40px;font-weight:750;font-size:12px}
+.mdv-categories button.active{background:#163c78;border-color:#163c78;color:white}
+.mdv-products{display:grid;gap:2px}
+.mdv-product{display:flex;align-items:center;gap:10px;min-height:64px;padding:9px 0;text-align:left;width:100%;background:white;border:0;border-bottom:1px solid #e6edf6;color:#173454}
+.mdv-product:last-child{border-bottom:0}
+.mdv-product-icon{display:grid;place-items:center;border-radius:11px;background:#edf3fa;flex:none;width:42px;height:42px;font-size:24px}
+.mdv-product-info{display:grid;gap:5px;flex:1;min-width:0;overflow-wrap:anywhere}
+.mdv-product-info b{font-size:15px;color:#173454;line-height:1.2}
+.mdv-product-info small{font-size:12px;color:#58738f}
+.mdv-plus{flex:none;display:grid;place-items:center;border-radius:10px;background:#163c78;color:white;width:42px;height:42px;font-size:26px;font-weight:600}
+.mdv-secondary{border:1px solid #b9cce7;background:#f1f6fd;color:#194780;min-height:45px;padding:10px;border-radius:9px;font-weight:800;width:100%}
+.mdv-cart-line{display:grid;gap:9px;border-bottom:1px solid #e5edf6;padding:6px 0 13px}
+.mdv-cart-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mdv-cart-title>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.mdv-cart-title small{color:#627b97;font-size:12px}
+.mdv-cart-title>strong{flex:none;white-space:nowrap;font-size:17px;color:#153b71}
+.mdv-cart-controls{display:flex;align-items:center;gap:10px}
+.mdv-cart-controls button,.mdv-qty button{border:1px solid #ccdced;border-radius:9px;background:#edf4fc;color:#16417c;width:44px;height:44px;font-size:23px;font-weight:800;flex:none}
+.mdv-cart-controls b{min-width:29px;text-align:center;font-size:19px}
+.mdv-cart-controls .mdv-remove{margin-left:auto;width:auto;padding:8px 12px;color:#b53e4c;background:#fff4f5;border-color:#f3d0d5;font-size:13px}
+.mdv-overlay .mdv-price-edit{display:flex;align-items:center;justify-content:space-between;font-size:12px}
+.mdv-price-edit input{max-width:110px;text-align:right}
+.mdv-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mdv-methods button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid #d2e0f1;border-radius:10px;background:#f2f6fc;color:#34577f;min-height:64px;padding:9px 5px;font-weight:800;font-size:14px}
+.mdv-methods button span{font-size:22px}
+.mdv-methods button.active{background:#163c78;color:white;border-color:#163c78}
+.mdv-overlay .mdv-check{display:flex;align-items:center;gap:12px;padding:11px;border:1px solid #d7e2f1;border-radius:9px;font-size:14px;min-height:50px}
+.mdv-check input[type=checkbox]{width:23px;height:23px;accent-color:#163c78;flex:none;margin:0}
+.mdv-totals>div{display:flex;justify-content:space-between;gap:10px;color:#355273;font-size:14px}
+.mdv-totals>div:last-child{padding-top:8px;border-top:1px solid #e2eaf5}
+.mdv-muted{color:#6c8198;font-size:13px;margin:8px 0}
+.mdv-error,.mdv-notice{padding:10px 12px;border-radius:9px;font-size:13px;font-weight:750;line-height:1.4;margin:0;flex:none;overflow-wrap:anywhere}
+.mdv-error{background:#fff0f1;color:#a82f40;border:1px solid #f3c4ca}
+.mdv-notice{background:#e9f3ff;color:#22558f;border:1px solid #c6dcf6}
+.mdv-discard{background:transparent;color:#af3848;border:0;min-height:42px;font-weight:750;flex:none}
+.mdv-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;padding:11px 14px calc(11px + env(safe-area-inset-bottom,0px));background:#132843;color:white;box-shadow:0 -5px 14px #17345418}
+.mdv-footer>div{display:grid;gap:4px;min-width:0}
+.mdv-footer small{font-size:11px;color:#c0d2e8}
+.mdv-footer strong{font-size:23px;font-weight:850;overflow-wrap:anywhere}
+.mdv-footer button,.mdv-add{background:#237b50;color:white;border:1px solid #237b50;border-radius:10px;padding:12px 14px;font-size:15px;font-weight:850;min-height:48px;flex:none}
+.mdv-sheet-backdrop{position:absolute;inset:0;z-index:2;background:#0b162a99;display:flex;align-items:flex-end}
+.mdv-sheet{width:100%;max-height:90%;overflow:auto;display:grid;gap:14px;padding:18px 16px calc(20px + env(safe-area-inset-bottom,0px));background:white;border-radius:20px 20px 0 0;color:#173454;box-shadow:0 -10px 30px #0003}
+.mdv-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mdv-sheet-head h3{margin:0;font-size:20px;overflow-wrap:anywhere}
+.mdv-sheet-head button{width:42px;height:42px;flex:none;border:1px solid #d5e0ee;border-radius:9px;background:#f3f7fc;color:#345273;font-size:24px}
+.mdv-qty{display:flex;gap:10px;align-items:center}
+.mdv-overlay .mdv-qty input{flex:1;text-align:center;min-height:48px;font-size:23px;font-weight:800}
+.mdv-add{width:100%}
+@media(max-width:360px){.mdv-scroll{padding:8px}.mdv-card{padding:12px}.mdv-footer{gap:7px;padding-left:10px;padding-right:10px}.mdv-footer button{padding:11px 9px;font-size:13px}.mdv-footer strong{font-size:20px}.mdv-steps button{font-size:11px}}
