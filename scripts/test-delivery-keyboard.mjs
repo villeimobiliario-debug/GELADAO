@@ -87,7 +87,7 @@ test('Delivery mobile possui três etapas e usa o mesmo carrinho e saveSale',()=
  assert.match(app,/saleChannel==='delivery'&&!mobileDelivery&&<div className="overlay sale-overlay delivery-overlay"/);
  assert.match(app,/cart=\{cart\} setCart=\{setCart\} addProduct=\{addProduct\}/);
  assert.match(app,/onSave=\{\(\)=>saveSale\(\)\}/);
- assert.match(mobile,/p\.addProduct\(selected,format,n\)/);
+ assert.match(mobile,/p\.addProduct\(selected,format,n,p\.admin\?enteredPrice:undefined\)/);
  assert.match(mobile,/onClick=\{add\}>Adicionar/);
  assert.match(mobile,/await p\.onSave\(\)/);
  assert.match(mobile,/step==='cart'/);
@@ -95,4 +95,13 @@ test('Delivery mobile possui três etapas e usa o mesmo carrinho e saveSale',()=
  assert.match(mobile,/p\.setCart\(old=>old\.map/);
  assert.match(css,/\.mdv-footer\{display:flex/);
  assert.match(css,/\.mdv-overlay\{position:fixed/);
+});
+
+test('lista Todos ordena por popularidade e permite editar preço antes de adicionar',()=>{
+ assert.match(mobile,/supabase\.rpc\('delivery_popular_products'\)/);
+ assert.match(mobile,/category==='all'&&!q/);
+ assert.match(mobile,/popularity\[b\.id\]/);
+ assert.match(mobile,/className="mdv-unit-price"/);
+ assert.match(app,/const customPrice=admin&&overridePrice!==undefined/);
+ assert.match(app,/unit_price:customPrice\?\?priceFor\(p,format\)/);
 });
