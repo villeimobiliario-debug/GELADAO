@@ -4330,3 +4330,9 @@ thead th{background:#fbfcfe}
 .mdv-overlay .mdv-unit-price{display:grid;gap:6px;padding:10px;background:#eef5ff;border:1px solid #c7dbf6;border-radius:10px}
 .mdv-overlay .mdv-unit-price input{font-size:23px;font-weight:800;background:white;min-height:49px}
 .mdv-overlay .mdv-price-edit input{max-width:125px;min-height:46px;font-size:17px;font-weight:750;background:#eef5ff;border-color:#b8cfe9}
+
+/* Ativação e diagnóstico da central diretamente na frente de caixa. */
+.counter-top-meta button.counter-print-toggle{appearance:none;border:1px solid #5f7693;border-radius:7px;background:#203a5a;padding:7px 9px;min-height:30px;color:#ffdc9c;font-size:11px;font-weight:800;white-space:normal;line-height:1.3;text-align:left;cursor:pointer}
+.counter-top-meta button.counter-print-toggle.online{color:#4cddb0;border-color:#347c6e;background:#163c39}
+.counter-top-meta button.counter-print-toggle:hover{filter:brightness(1.12)}
+.counter-top-meta button.counter-print-toggle:focus-visible{outline:2px solid #91c1ff;outline-offset:2px}
