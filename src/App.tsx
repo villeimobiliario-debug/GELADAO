@@ -90,6 +90,23 @@ function saleGrossMargin(o:Order,profit:number|null):number|null{
 }
 const fmt=(iso:string)=>new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'});
 
+function historyToday(now=new Date()):string{
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+ const get=(type:string)=>parts.find(p=>p.type===type)?.value||'';
+ return get('year')+'-'+get('month')+'-'+get('day');
+}
+function historyDayBounds(day:string){
+ const next=new Date(day+'T00:00:00Z');
+ next.setUTCDate(next.getUTCDate()+1);
+ return {start:day+'T00:00:00-03:00',end:next.toISOString().slice(0,10)+'T00:00:00-03:00'};
+}
+function HistoryDateFilter({mode,day,today,onMode,onDay}:{mode:'today'|'custom';day:string;today:string;onMode:(mode:'today'|'custom')=>void;onDay:(day:string)=>void}){
+ return <div className="history-date-filter" aria-label="Filtrar histórico por data">
+  <div className="history-date-tabs"><button type="button" className={mode==='today'?'active':''} aria-pressed={mode==='today'} onClick={()=>onMode('today')}>Hoje</button><button type="button" className={mode==='custom'?'active':''} aria-pressed={mode==='custom'} onClick={()=>onMode('custom')}>Personalizado</button></div>
+  {mode==='custom'&&<label className="history-date-input"><span>Data</span><input type="date" aria-label="Data do histórico" max={today} value={day} onChange={e=>{if(e.target.value&&e.target.value<=today)onDay(e.target.value)}}/></label>}
+ </div>;
+}
+
 
 const number=(s:string)=>Number(String(s||0).trim().replace(',','.'));
 const escapeHtml=(x:unknown)=>String(x??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]||a));
@@ -595,6 +612,11 @@ function App(){
  const [page,setPage]=useState<Page>('dashboard'),[menu,setMenu]=useState(false),[mobile,setMobile]=useState(false),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false);
  const [deliveryHistoryQuery,setDeliveryHistoryQuery]=useState('');
  const [deliveryHistoryLimit,setDeliveryHistoryLimit]=useState(30);
+ const [counterHistoryLimit,setCounterHistoryLimit]=useState(30);
+ const [historyMode,setHistoryMode]=useState<'today'|'custom'>('today');
+ const [historyTodayDate,setHistoryTodayDate]=useState(historyToday);
+ const [historyCustomDate,setHistoryCustomDate]=useState(historyToday);
+ const [historyResult,setHistoryResult]=useState<{key:string;rows:Order[];error:string}>({key:'',rows:[],error:''});
  const [staffMembers,setStaffMembers]=useState<Staff[]>([]),[memberEmail,setMemberEmail]=useState(''),[memberRole,setMemberRole]=useState('operador'),[memberActive,setMemberActive]=useState(true);
  const [cats,setCats]=useState<Cat[]>([]),[products,setProducts]=useState<Product[]>([]),[customers,setCustomers]=useState<Customer[]>([]),[orders,setOrders]=useState<Order[]>([]);
  const [creditBalances,setCreditBalances]=useState<CreditBalance[]>([]),[creditReceipts,setCreditReceipts]=useState<CreditReceipt[]>([]),[creditAllocations,setCreditAllocations]=useState<CreditAllocation[]>([]);
@@ -964,7 +986,7 @@ function App(){
   }catch(err){showError(err)}
   finally{setCreditItemsLoading(false)}
  }
-async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a venda atual antes de editar outro pedido.');return}if(pausedSalesRef.current[o.channel]){setNotice('Existe uma venda em andamento neste PDV. Retome e finalize ou descarte antes de editar outra.');return}if(creditBalances.some(x=>x.order_id===o.id)){setNotice('Venda fiada protegida: confira as compras e recebimentos na aba Fiados.');setPage('fiados');setCreditSelectedCustomer(o.customer_id);return}setLoading(true);try{const {data,error}=await sb.from('order_items').select('*').eq('order_id',o.id);if(error)throw error;
+async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a venda atual antes de editar outro pedido.');return}if(pausedSalesRef.current[o.channel]){setNotice('Existe uma venda em andamento neste PDV. Retome e finalize ou descarte antes de editar outra.');return}if(o.payment_method==='conta'||creditBalances.some(x=>x.order_id===o.id)){setNotice('Venda fiada protegida: confira as compras e recebimentos na aba Fiados.');setPage('fiados');setCreditSelectedCustomer(o.customer_id);return}setLoading(true);try{const {data,error}=await sb.from('order_items').select('*').eq('order_id',o.id);if(error)throw error;
   const lines:Line[]=[];for(const item of data||[]){const p=products.find(v=>v.id===item.product_id);if(p)lines.push({product:p,quantity:Number(item.quantity),unit_price:Number(item.unit_price),sale_format:item.sale_format==='fardo'?'fardo':'unidade',units_per_fardo:Number(item.units_per_fardo||1)})}
   if(lines.length!==(data||[]).length)throw Error('Produto de algum item não está disponível no cadastro.');
   requestId.current=crypto.randomUUID();setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
@@ -1470,8 +1492,51 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
  const chosenCreditSales=creditBalances.filter(row=>row.customer_id===creditSelectedCustomer);
  const chosenCreditReceipts=creditReceipts.filter(row=>row.customer_id===creditSelectedCustomer);
 
+ // Historical lookups query the selected date directly, independent of the recent-orders cache.
+ const historyVisible=Boolean(user&&staff?.active&&authMode==='login'&&!saleOpen&&(page==='balcao'||page==='delivery'));
+ const historyDate=historyMode==='today'?historyTodayDate:historyCustomDate;
+ const historyKey=historyVisible?[user?.id,page,historyDate,dashboardRevision].join('|'):'';
+ useEffect(()=>{
+  const update=()=>setHistoryTodayDate(historyToday());
+  update();
+  const timer=window.setInterval(update,30000);
+  window.addEventListener('focus',update);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',update)};
+ },[]);
+ useEffect(()=>{
+  // Every return to the history starts at Today, including after a sale.
+  setHistoryMode('today');setHistoryCustomDate(historyToday());setHistoryTodayDate(historyToday());
+  setDeliveryHistoryLimit(30);setCounterHistoryLimit(30);
+ },[page,saleOpen,user?.id]);
+ useEffect(()=>{
+  if(!historyKey){setHistoryResult({key:'',rows:[],error:''});return}
+  const abort=new AbortController();
+  let alive=true;
+  void (async()=>{
+   try{
+    const bounds=historyDayBounds(historyDate);
+    const rows:Order[]=[];
+    for(let offset=0;alive;offset+=500){
+     const {data,error}=await sb.from('orders').select('*').eq('status','active').eq('channel',page).gte('sold_at',bounds.start).lt('sold_at',bounds.end).order('sold_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+499).abortSignal(abort.signal);
+     if(error)throw error;
+     const batch=(data||[]) as Order[];
+     rows.push(...batch);
+     if(batch.length<500)break;
+    }
+    if(alive)setHistoryResult({key:historyKey,rows,error:''});
+   }catch(err){if(alive)setHistoryResult({key:historyKey,rows:[],error:readableError(err)})}
+  })();
+  return()=>{alive=false;abort.abort()};
+ },[historyKey,historyDate,page]);
+ const historyLoading=historyVisible&&historyResult.key!==historyKey;
+ const historyError=historyResult.key===historyKey?historyResult.error:'';
+ const datedHistory=historyResult.key===historyKey?historyResult.rows:[];
+ const chooseHistoryMode=(mode:'today'|'custom')=>{setHistoryMode(mode);setDeliveryHistoryLimit(30);setCounterHistoryLimit(30)};
+ const chooseHistoryDate=(day:string)=>{setHistoryCustomDate(day);setDeliveryHistoryLimit(30);setCounterHistoryLimit(30)};
+ const historyFilter=<HistoryDateFilter mode={historyMode} day={historyCustomDate} today={historyTodayDate} onMode={chooseHistoryMode} onDay={chooseHistoryDate}/>;
+ const counterHistory=datedHistory.filter(o=>o.channel==='balcao');
  const activeOrders=orders.filter(o=>o.status==='active');
- const deliveryHistory=activeOrders.filter(o=>o.channel==='delivery'&&searchText(String(o.order_number)+' '+(o.customer_name||'')+' '+(o.customer_phone||'')).includes(searchText(deliveryHistoryQuery.trim()))).sort((a,b)=>Date.parse(b.sold_at)-Date.parse(a.sold_at)||b.order_number-a.order_number);
+ const deliveryHistory=datedHistory.filter(o=>o.channel==='delivery'&&searchText(String(o.order_number)+' '+(o.customer_name||'')+' '+(o.customer_phone||'')).includes(searchText(deliveryHistoryQuery.trim()))).sort((a,b)=>Date.parse(b.sold_at)-Date.parse(a.sold_at)||b.order_number-a.order_number);
  const visibleHistory=orders.filter(o=>(showExcludedOrders||o.status==='active')&&
   (String(o.order_number)+' '+(o.customer_name||'')+' '+(o.customer_phone||'')).toLowerCase().includes(orderQuery.toLowerCase()));
  const selectedActiveOrders=activeOrders.filter(o=>selectedOrderIds.includes(o.id));
@@ -1573,11 +1638,12 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    <button type="button" className="primary delivery-history-new" onClick={()=>openSale('delivery')}>{pausedSalesRef.current.delivery?'Retomar venda · F2':'+ Nova venda · F2'}</button>
   </div>
   <section className="card delivery-history-card">
-   <div className="delivery-history-tools">
+   <div className="delivery-history-tools history-filter-tools">
+    {historyFilter}
     <label className="delivery-history-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos do Delivery" placeholder="Buscar cliente, telefone ou nº do pedido" value={deliveryHistoryQuery} onChange={e=>{setDeliveryHistoryQuery(e.target.value);setDeliveryHistoryLimit(30)}}/></label>
     <span className="delivery-history-count">{deliveryHistory.length} {deliveryHistory.length===1?'pedido':'pedidos'}</span>
    </div>
-   {deliveryHistory.length>0?<div className="delivery-history-list" role="list" aria-label="Pedidos mais recentes">
+   {historyLoading?<div className="delivery-history-empty" role="status">Carregando pedidos da data...</div>:historyError?<div className="delivery-history-empty" role="alert">Não foi possível consultar a data: {historyError} <button className="outline" type="button" onClick={()=>void refresh()}>Tentar novamente</button></div>:deliveryHistory.length>0?<div className="delivery-history-list" role="list" aria-label="Pedidos mais recentes">
     <div className="delivery-history-row delivery-history-labels" aria-hidden="true"><span>Pedido / Data</span><span>Cliente</span><span>Pagamento</span><span>Total / Lucro</span><span>Ações</span></div>
     {deliveryHistory.slice(0,deliveryHistoryLimit).map(o=>{
      const credit=creditBalances.find(c=>c.order_id===o.id);
@@ -1591,11 +1657,11 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       <div className="delivery-history-actions"><button type="button" className="outline" onClick={()=>void print(o)} title={'Reimprimir pedido '+o.order_number}>⎙ Imprimir</button><button type="button" className="outline" onClick={()=>void editSale(o)}>{credit?'Ver fiado':'Editar'}</button>{admin&&<button type="button" className="danger delivery-history-delete" disabled={excludingOrders||busy||Boolean(credit&&Number(credit.paid_amount)>0)} title={credit&&Number(credit.paid_amount)>0?'Venda com recebimento fiado vinculado: exige conciliação':'Apagar pedido '+o.order_number} aria-label={'Apagar pedido '+o.order_number} onClick={()=>void excludeOrders([o])}>Apagar</button>}</div>
      </article>
     })}
-   </div>:<div className="delivery-history-empty"><strong>{deliveryHistoryQuery.trim()?'Nenhum pedido encontrado':'Nenhuma venda registrada'}</strong><p>{deliveryHistoryQuery.trim()?'Tente outro nome ou número.':'Use Nova venda ou F2 para começar.'}</p></div>}
+   </div>:<div className="delivery-history-empty"><strong>{deliveryHistoryQuery.trim()?'Nenhum pedido encontrado':'Nenhuma venda nesta data'}</strong><p>{deliveryHistoryQuery.trim()?'Tente outro nome ou número.':'Escolha outra data ou inicie uma nova venda.'}</p></div>}
    {deliveryHistory.length>deliveryHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setDeliveryHistoryLimit(n=>n+30)}>Mostrar mais pedidos</button></div>}
   </section>
  </section>}
- {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card counter-history-card"><h3>Últimas vendas</h3>{activeOrders.filter(o=>o.channel==='balcao').slice(0,30).map(o=><div className="line-row counter-history-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><div className="history-sale-amounts"><span className="history-sale-total"><small>Total</small><strong>{cash(Number(o.total))}</strong></span><SaleProfit order={o}/></div><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!activeOrders.some(o=>o.channel==='balcao')&&<p>Nenhuma venda registrada.</p>}</section></>}
+ {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card counter-history-card"><h3>Últimas vendas</h3><div className="counter-history-tools">{historyFilter}<span className="delivery-history-count">{counterHistory.length} {counterHistory.length===1?'venda':'vendas'}</span></div>{historyLoading?<p role="status">Carregando vendas da data...</p>:historyError?<p role="alert">Não foi possível consultar a data: {historyError} <button className="outline" type="button" onClick={()=>void refresh()}>Tentar novamente</button></p>:counterHistory.slice(0,counterHistoryLimit).map(o=><div className="line-row counter-history-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><div className="history-sale-amounts"><span className="history-sale-total"><small>Total</small><strong>{cash(Number(o.total))}</strong></span><SaleProfit order={o}/></div><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!historyLoading&&!historyError&&!counterHistory.length&&<p>Nenhuma venda nesta data.</p>}{counterHistory.length>counterHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setCounterHistoryLimit(n=>n+30)}>Mostrar mais vendas</button></div>}</section></>}
  
  {page==='fiados'&&<div className="credit-page">
   <div className="credit-heading"><div><h2>Fiados · Contas de clientes</h2><p>Acompanhe compras, saldos devedores e recebimentos registrados.</p></div>
