@@ -4361,3 +4361,15 @@ thead th{background:#fbfcfe}
 @media(min-width:1251px){.delivery-history-row{grid-template-columns:minmax(95px,.85fr) minmax(105px,1.25fr) minmax(95px,1fr) minmax(245px,1.35fr) minmax(125px,auto)}}
 @media(min-width:721px) and (max-width:1250px){.delivery-history-row{grid-template-columns:minmax(80px,.8fr) minmax(90px,1.15fr) minmax(80px,.9fr) minmax(140px,1fr) minmax(90px,auto)}.delivery-history-total.history-sale-amounts{flex-direction:column;align-items:flex-end;gap:8px}}
 @media(max-width:360px){.history-profit-values{gap:4px}.history-profit-margin{font-size:10px}.counter-history-row .history-sale-amounts{gap:8px}}
+
+/* Filtro compartilhado pelos históricos do Balcão e Delivery. */
+.history-date-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.history-date-tabs{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid #dce6f2;border-radius:10px;background:#eff4fa}
+.history-date-tabs button{border:0;background:transparent;color:#58728e;min-height:36px;padding:7px 13px;font-size:13px;font-weight:750;border-radius:7px;white-space:nowrap}
+.history-date-tabs button.active{color:#fff;background:#163c78;box-shadow:0 2px 4px #163c7824}
+.history-date-input{display:flex;flex-direction:row;align-items:center;gap:7px;white-space:nowrap;font-size:12px;color:#60758c}
+.history-date-input input[type=date]{width:150px;max-width:100%;padding:8px 9px;min-height:42px;font-size:13px;color:#173454;background:#fff}
+.history-filter-tools{flex-wrap:wrap}
+.history-filter-tools .delivery-history-search{flex:1;min-width:220px;max-width:460px}
+.counter-history-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 0 14px}
+@media(max-width:720px){.history-filter-tools .history-date-filter,.counter-history-tools .history-date-filter{width:100%}.history-date-tabs{flex:none}.history-date-input{flex:1;min-width:0}.history-date-input input[type=date]{flex:1;min-width:125px;width:100%;font-size:16px}.history-filter-tools .delivery-history-search{width:100%;max-width:none;min-width:0;flex:1 1 100%}.history-date-tabs button{min-height:42px;padding:7px 11px}.counter-history-tools{padding-bottom:10px}}
