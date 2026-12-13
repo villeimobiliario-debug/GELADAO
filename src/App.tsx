@@ -69,6 +69,17 @@ const tabs:[Page,string,string][]=[['dashboard','Dashboard','▦'],['balcao','PD
 const initialForm:Form={customer_id:'',customer_name:'',customer_phone:'',street:'',neighborhood:'',house_number:'',complement:'',note:'',delivery_fee:'0',discount:'0',payment_method:'nao_informado',paid:false,collect_on_delivery:false,delivery_collection_amount:''};
 const paymentLabels:{[key:string]:string}={nao_informado:'Não informado',dinheiro:'Dinheiro',pix:'Pix',cartao:'Cartão',misto:'Misto',conta:'Conta / Fiado'};
 const cash=(n:number)=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function saleGrossProfit(o:Order):number|null{
+ if(o.subtotal==null||o.discount==null||o.cost_total==null)return null;
+ const values=[o.subtotal,o.discount,o.cost_total].map(Number);
+ if(!values.every(Number.isFinite))return null;
+ const [subtotal,discount,cost]=values;
+ return (Math.round(subtotal*100)-Math.round(discount*100)-Math.round(cost*100))/100;
+}
+function SaleProfit({order}:{order:Order}){
+ const profit=saleGrossProfit(order);
+ return <span className={'history-sale-profit '+(profit===null?'neutral':profit>0?'positive':profit<0?'negative':'neutral')} title="Lucro bruto dos produtos: subtotal menos descontos e custo histórico, sem taxa de entrega, tarifas ou despesas." aria-label={'Lucro bruto: '+(profit===null?'Indisponível':cash(profit))}><small>Lucro</small><strong>{profit===null?'—':cash(profit)}</strong></span>;
+}
 const fmt=(iso:string)=>new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'});
 
 
@@ -1559,7 +1570,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     <span className="delivery-history-count">{deliveryHistory.length} {deliveryHistory.length===1?'pedido':'pedidos'}</span>
    </div>
    {deliveryHistory.length>0?<div className="delivery-history-list" role="list" aria-label="Pedidos mais recentes">
-    <div className="delivery-history-row delivery-history-labels" aria-hidden="true"><span>Pedido / Data</span><span>Cliente</span><span>Pagamento</span><span>Total</span><span>Ações</span></div>
+    <div className="delivery-history-row delivery-history-labels" aria-hidden="true"><span>Pedido / Data</span><span>Cliente</span><span>Pagamento</span><span>Total / Lucro</span><span>Ações</span></div>
     {deliveryHistory.slice(0,deliveryHistoryLimit).map(o=>{
      const credit=creditBalances.find(c=>c.order_id===o.id);
      const paid=credit?Number(credit.balance)<=0:o.payment_status==='paid';
@@ -1568,7 +1579,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       <div className="delivery-history-order"><strong>#{o.order_number}</strong><small>{fmt(o.sold_at)}</small></div>
       <div className="delivery-history-customer"><strong>{o.customer_name||'Cliente não identificado'}</strong>{o.neighborhood&&<small>{o.neighborhood}</small>}</div>
       <div className="delivery-history-payment"><span>{paymentLabels[o.payment_method]||o.payment_method}</span>{collect&&<small>Receber na entrega: {cash(o.delivery_collection_amount==null?Number(o.total):Number(o.delivery_collection_amount))}</small>}{credit?<small>{paid?'Fiado quitado':'Na conta do cliente'}</small>:paid?<small>Recebido</small>:null}</div>
-      <strong className="delivery-history-total">{cash(Number(o.total))}</strong>
+      <div className="history-sale-amounts delivery-history-total"><span className="history-sale-total"><small>Total</small><strong>{cash(Number(o.total))}</strong></span><SaleProfit order={o}/></div>
       <div className="delivery-history-actions"><button type="button" className="outline" onClick={()=>void print(o)} title={'Reimprimir pedido '+o.order_number}>⎙ Imprimir</button><button type="button" className="outline" onClick={()=>void editSale(o)}>{credit?'Ver fiado':'Editar'}</button>{admin&&<button type="button" className="danger delivery-history-delete" disabled={excludingOrders||busy||Boolean(credit&&Number(credit.paid_amount)>0)} title={credit&&Number(credit.paid_amount)>0?'Venda com recebimento fiado vinculado: exige conciliação':'Apagar pedido '+o.order_number} aria-label={'Apagar pedido '+o.order_number} onClick={()=>void excludeOrders([o])}>Apagar</button>}</div>
      </article>
     })}
@@ -1576,7 +1587,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    {deliveryHistory.length>deliveryHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setDeliveryHistoryLimit(n=>n+30)}>Mostrar mais pedidos</button></div>}
   </section>
  </section>}
- {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card"><h3>Últimas vendas</h3>{activeOrders.filter(o=>o.channel==='balcao').slice(0,30).map(o=><div className="line-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><strong>{cash(Number(o.total))}</strong><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!activeOrders.some(o=>o.channel==='balcao')&&<p>Nenhuma venda registrada.</p>}</section></>}
+ {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card counter-history-card"><h3>Últimas vendas</h3>{activeOrders.filter(o=>o.channel==='balcao').slice(0,30).map(o=><div className="line-row counter-history-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><div className="history-sale-amounts"><span className="history-sale-total"><small>Total</small><strong>{cash(Number(o.total))}</strong></span><SaleProfit order={o}/></div><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!activeOrders.some(o=>o.channel==='balcao')&&<p>Nenhuma venda registrada.</p>}</section></>}
  
  {page==='fiados'&&<div className="credit-page">
   <div className="credit-heading"><div><h2>Fiados · Contas de clientes</h2><p>Acompanhe compras, saldos devedores e recebimentos registrados.</p></div>
