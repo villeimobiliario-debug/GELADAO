@@ -189,3 +189,17 @@ test('histórico de vendas inicia em Hoje e consulta a data selecionada por cana
  assert.match(app,/counterHistory\.slice\(0,counterHistoryLimit\)/);
  assert.match(app,/datedHistory\.filter\(o=>o\.channel==='delivery'/);
 });
+
+test('resumo diário soma todas as vendas da data e calcula margem ponderada',()=>{
+ const p=app.slice(app.indexOf('function saleGrossProfit('),app.indexOf('function SaleProfit(')).replace('function saleGrossProfit(o:Order):number|null','function saleGrossProfit(o)');
+ const s=app.slice(app.indexOf('function historySalesSummary('),app.indexOf('function HistorySalesSummary(')).replace('function historySalesSummary(rows:Order[])','function historySalesSummary(rows)');
+ const calc=new Function(p+s+';return historySalesSummary;')();
+ assert.deepEqual(calc([{total:90,subtotal:100,discount:20,cost_total:60},{total:20,subtotal:20,discount:0,cost_total:10}]),{total:110,profit:30,margin:30});
+ assert.deepEqual(calc([{total:10,subtotal:10,discount:0,cost_total:12}]),{total:10,profit:-2,margin:-20});
+ assert.deepEqual(calc([]),{total:0,profit:0,margin:null});
+ assert.deepEqual(calc([{total:10,subtotal:10,discount:0,cost_total:null}]),{total:10,profit:null,margin:null});
+ assert.match(app,/<HistorySalesSummary rows=\{datedHistory\} day=\{historyDate\}/);
+ assert.match(app,/<HistorySalesSummary rows=\{counterHistory\} day=\{historyDate\}/);
+ assert.match(css,/\.history-summary-metric\.positive strong/);
+ assert.match(css,/\.history-summary-metric\.negative strong/);
+});
