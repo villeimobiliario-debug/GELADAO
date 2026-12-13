@@ -4336,3 +4336,18 @@ thead th{background:#fbfcfe}
 .counter-top-meta button.counter-print-toggle.online{color:#4cddb0;border-color:#347c6e;background:#163c39}
 .counter-top-meta button.counter-print-toggle:hover{filter:brightness(1.12)}
 .counter-top-meta button.counter-print-toggle:focus-visible{outline:2px solid #91c1ff;outline-offset:2px}
+
+/* Histórico de vendas: lucro bruto calculado sobre os valores registrados na venda. */
+.history-sale-amounts{display:flex;align-items:center;justify-content:flex-end;gap:18px;min-width:0;font-variant-numeric:tabular-nums}
+.history-sale-amounts .history-sale-total,.history-sale-amounts .history-sale-profit{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0;white-space:nowrap}
+.history-sale-amounts .history-sale-total small,.history-sale-amounts .history-sale-profit small{color:#6b7f99;font-size:11px;font-weight:650;line-height:1.2}
+.history-sale-amounts .history-sale-total strong{font-size:18px;color:#143d7e;font-weight:850;line-height:1.2}
+.history-sale-amounts .history-sale-profit strong{font-size:16px;font-weight:800;line-height:1.2}
+.history-sale-profit.positive strong{color:#16804c}
+.history-sale-profit.negative strong{color:#b42335}
+.history-sale-profit.neutral strong{color:#64748b}
+.delivery-history-row{grid-template-columns:minmax(95px,.85fr) minmax(105px,1.25fr) minmax(95px,1fr) minmax(190px,1.2fr) minmax(125px,auto)}
+.counter-history-row .history-sale-amounts{margin-left:auto}
+@media(max-width:1100px) and (min-width:721px){.delivery-history-row{grid-template-columns:minmax(80px,.8fr) minmax(90px,1.15fr) minmax(80px,.9fr) minmax(98px,.8fr) minmax(90px,auto)}.delivery-history-total.history-sale-amounts{flex-direction:column;align-items:flex-end;gap:8px}}
+@media(max-width:720px){.delivery-history-row{grid-template-columns:minmax(0,1fr) auto}.delivery-history-total.history-sale-amounts{grid-column:2;grid-row:1 / span 3;align-self:center;flex-direction:column;align-items:flex-end;gap:8px}.history-sale-amounts .history-sale-total strong{font-size:17px}.history-sale-amounts .history-sale-profit strong{font-size:15px}.counter-history-row .history-sale-amounts{gap:12px;flex-wrap:wrap}.counter-history-row .actions{width:100%}}
+@media(max-width:360px){.counter-history-row .history-sale-amounts{gap:8px}.counter-history-row .history-sale-total strong,.counter-history-row .history-sale-profit strong{font-size:14px}}
