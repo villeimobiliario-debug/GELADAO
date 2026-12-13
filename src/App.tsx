@@ -90,6 +90,34 @@ function saleGrossMargin(o:Order,profit:number|null):number|null{
 }
 const fmt=(iso:string)=>new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'});
 
+function historySalesSummary(rows:Order[]){
+ let totalCents=0,profitCents=0,netCents=0;
+ let totalComplete=true,profitComplete=true;
+ for(const o of rows){
+  if(o.total==null||!Number.isFinite(Number(o.total)))totalComplete=false;
+  else totalCents+=Math.round(Number(o.total)*100);
+  const profit=saleGrossProfit(o);
+  if(profit===null){profitComplete=false;continue}
+  profitCents+=Math.round(profit*100);
+  netCents+=Math.round(Number(o.subtotal)*100)-Math.round(Number(o.discount)*100);
+ }
+ return {total:totalComplete?totalCents/100:null,profit:profitComplete?profitCents/100:null,margin:profitComplete&&netCents>0?profitCents/netCents*100:null};
+}
+function HistorySalesSummary({rows,day,today,searching=false}:{rows:Order[];day:string;today:string;searching?:boolean}){
+ const {total,profit,margin}=historySalesSummary(rows);
+ const tone=profit===null?'neutral':profit>0?'positive':profit<0?'negative':'neutral';
+ const dateLabel=day===today?'Resumo do dia':'Resumo de '+day.split('-').reverse().join('/');
+ return <section className="history-sales-summary" aria-label={dateLabel}>
+  <div className="history-summary-heading"><span>{dateLabel}</span><small>{rows.length} {rows.length===1?'venda':'vendas'}{searching?' · todas da data':''}</small></div>
+  <div className="history-summary-metrics">
+   <div className="history-summary-metric"><small>Total vendido</small><strong>{total===null?'—':cash(total)}</strong></div>
+   <div className={'history-summary-metric '+tone}><small>Lucro total</small><strong>{profit===null?'—':cash(profit)}</strong></div>
+   <div className={'history-summary-metric '+tone}><small>Margem</small><strong>{margin===null?'—':margin.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'}</strong></div>
+  </div>
+  {profit===null&&<small className="history-summary-note">Lucro e margem indisponíveis: há vendas sem custo histórico válido.</small>}
+ </section>;
+}
+
 function historyToday(now=new Date()):string{
  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
  const get=(type:string)=>parts.find(p=>p.type===type)?.value||'';
@@ -1643,6 +1671,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     <label className="delivery-history-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Buscar pedidos do Delivery" placeholder="Buscar cliente, telefone ou nº do pedido" value={deliveryHistoryQuery} onChange={e=>{setDeliveryHistoryQuery(e.target.value);setDeliveryHistoryLimit(30)}}/></label>
     <span className="delivery-history-count">{deliveryHistory.length} {deliveryHistory.length===1?'pedido':'pedidos'}</span>
    </div>
+   {!historyLoading&&!historyError&&<HistorySalesSummary rows={datedHistory} day={historyDate} today={historyTodayDate} searching={Boolean(deliveryHistoryQuery.trim())}/>}
    {historyLoading?<div className="delivery-history-empty" role="status">Carregando pedidos da data...</div>:historyError?<div className="delivery-history-empty" role="alert">Não foi possível consultar a data: {historyError} <button className="outline" type="button" onClick={()=>void refresh()}>Tentar novamente</button></div>:deliveryHistory.length>0?<div className="delivery-history-list" role="list" aria-label="Pedidos mais recentes">
     <div className="delivery-history-row delivery-history-labels" aria-hidden="true"><span>Pedido / Data</span><span>Cliente</span><span>Pagamento</span><span>Total / Lucro</span><span>Ações</span></div>
     {deliveryHistory.slice(0,deliveryHistoryLimit).map(o=>{
@@ -1661,7 +1690,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    {deliveryHistory.length>deliveryHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setDeliveryHistoryLimit(n=>n+30)}>Mostrar mais pedidos</button></div>}
   </section>
  </section>}
- {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card counter-history-card"><h3>Últimas vendas</h3><div className="counter-history-tools">{historyFilter}<span className="delivery-history-count">{counterHistory.length} {counterHistory.length===1?'venda':'vendas'}</span></div>{historyLoading?<p role="status">Carregando vendas da data...</p>:historyError?<p role="alert">Não foi possível consultar a data: {historyError} <button className="outline" type="button" onClick={()=>void refresh()}>Tentar novamente</button></p>:counterHistory.slice(0,counterHistoryLimit).map(o=><div className="line-row counter-history-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><div className="history-sale-amounts"><span className="history-sale-total"><small>Total</small><strong>{cash(Number(o.total))}</strong></span><SaleProfit order={o}/></div><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!historyLoading&&!historyError&&!counterHistory.length&&<p>Nenhuma venda nesta data.</p>}{counterHistory.length>counterHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setCounterHistoryLimit(n=>n+30)}>Mostrar mais vendas</button></div>}</section></>}
+ {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card counter-history-card"><h3>Últimas vendas</h3><div className="counter-history-tools">{historyFilter}<span className="delivery-history-count">{counterHistory.length} {counterHistory.length===1?'venda':'vendas'}</span></div>{!historyLoading&&!historyError&&<HistorySalesSummary rows={counterHistory} day={historyDate} today={historyTodayDate}/>} {historyLoading?<p role="status">Carregando vendas da data...</p>:historyError?<p role="alert">Não foi possível consultar a data: {historyError} <button className="outline" type="button" onClick={()=>void refresh()}>Tentar novamente</button></p>:counterHistory.slice(0,counterHistoryLimit).map(o=><div className="line-row counter-history-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><div className="history-sale-amounts"><span className="history-sale-total"><small>Total</small><strong>{cash(Number(o.total))}</strong></span><SaleProfit order={o}/></div><div className="actions"><button onClick={()=>void editSale(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!historyLoading&&!historyError&&!counterHistory.length&&<p>Nenhuma venda nesta data.</p>}{counterHistory.length>counterHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setCounterHistoryLimit(n=>n+30)}>Mostrar mais vendas</button></div>}</section></>}
  
  {page==='fiados'&&<div className="credit-page">
   <div className="credit-heading"><div><h2>Fiados · Contas de clientes</h2><p>Acompanhe compras, saldos devedores e recebimentos registrados.</p></div>
