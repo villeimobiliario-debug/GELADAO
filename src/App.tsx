@@ -78,7 +78,15 @@ function saleGrossProfit(o:Order):number|null{
 }
 function SaleProfit({order}:{order:Order}){
  const profit=saleGrossProfit(order);
- return <span className={'history-sale-profit '+(profit===null?'neutral':profit>0?'positive':profit<0?'negative':'neutral')} title="Lucro bruto dos produtos: subtotal menos descontos e custo histórico, sem taxa de entrega, tarifas ou despesas." aria-label={'Lucro bruto: '+(profit===null?'Indisponível':cash(profit))}><small>Lucro</small><strong>{profit===null?'—':cash(profit)}</strong></span>;
+ const margin=saleGrossMargin(order,profit);
+ const marginLabel=margin===null?'—':margin.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+ return <span className={'history-sale-profit '+(profit===null?'neutral':profit>0?'positive':profit<0?'negative':'neutral')} title="Lucro bruto dos produtos: subtotal menos descontos e custo histórico, sem taxa de entrega, tarifas ou despesas. Margem: lucro dividido pela receita dos produtos após descontos." aria-label={'Lucro bruto: '+(profit===null?'Indisponível':cash(profit))+'; margem: '+(margin===null?'Indisponível':marginLabel)}><small>Lucro</small><span className="history-profit-values"><strong>{profit===null?'—':cash(profit)}</strong><span className="history-profit-margin">{marginLabel}</span></span></span>;
+}
+function saleGrossMargin(o:Order,profit:number|null):number|null{
+ if(profit===null||!Number.isFinite(profit)||o.subtotal==null||o.discount==null)return null;
+ const netCents=Math.round(Number(o.subtotal)*100)-Math.round(Number(o.discount)*100);
+ if(!Number.isFinite(netCents)||netCents<=0)return null;
+ return profit*10000/netCents;
 }
 const fmt=(iso:string)=>new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'});
 
