@@ -169,3 +169,23 @@ test('margem por venda usa receita dos produtos após desconto, sem taxa de entr
  assert.match(app,/className="history-profit-margin"/);
  for(const color of ['positive','negative','neutral'])assert.ok(css.includes('.history-sale-profit.'+color+' .history-profit-margin'));
 });
+
+test('histórico de vendas inicia em Hoje e consulta a data selecionada por canal',()=>{
+ const start=app.indexOf('function historyToday(');
+ const end=app.indexOf('function HistoryDateFilter(',start);
+ assert.ok(start>=0&&end>start);
+ const code=app.slice(start,end).replace('function historyToday(now=new Date()):string','function historyToday(now=new Date())').replace('const get=(type:string)','const get=(type)').replace('function historyDayBounds(day:string)','function historyDayBounds(day)');
+ const {historyToday,historyDayBounds}=new Function(code+';return {historyToday,historyDayBounds};')();
+ assert.equal(historyToday(new Date('2026-12-13T02:59:59Z')),'2026-12-12');
+ assert.equal(historyToday(new Date('2026-12-13T03:00:00Z')),'2026-12-13');
+ assert.deepEqual(historyDayBounds('2026-12-31'),{start:'2026-12-31T00:00:00-03:00',end:'2027-01-01T00:00:00-03:00'});
+ assert.deepEqual(historyDayBounds('2028-02-29'),{start:'2028-02-29T00:00:00-03:00',end:'2028-03-01T00:00:00-03:00'});
+ assert.match(app,/setHistoryMode\('today'\)/);
+ assert.match(app,/\.eq\('status','active'\)\.eq\('channel',page\)\.gte\('sold_at',bounds\.start\)\.lt\('sold_at',bounds\.end\)/);
+ assert.match(app,/\.range\(offset,offset\+499\)/);
+ assert.match(app,/className="history-date-filter"/);
+ assert.match(app,/className="counter-history-tools">\{historyFilter\}/);
+ assert.match(app,/className="delivery-history-tools history-filter-tools">\s*\{historyFilter\}/);
+ assert.match(app,/counterHistory\.slice\(0,counterHistoryLimit\)/);
+ assert.match(app,/datedHistory\.filter\(o=>o\.channel==='delivery'/);
+});
