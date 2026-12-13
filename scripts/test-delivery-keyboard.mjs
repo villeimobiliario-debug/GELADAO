@@ -135,3 +135,22 @@ test('central no Balcão inicia no primeiro uso desktop e sinaliza falhas sem du
  assert.match(app,/submitted=!remote\|\|lifecycleObserved/);
  assert.match(app,/await completeDeliveryPrint\(claim,submitted\)/);
 });
+
+test('históricos Balcão e Delivery exibem o lucro bruto histórico por venda',()=>{
+ const start=app.indexOf('function saleGrossProfit(');
+ const end=app.indexOf('function SaleProfit(',start);
+ assert.ok(start>=0&&end>start);
+ const body=app.slice(start,end).replace('function saleGrossProfit(o:Order):number|null','function saleGrossProfit(o)');
+ const calculate=new Function(body+';return saleGrossProfit;')();
+ assert.equal(calculate({subtotal:100,discount:5,cost_total:65,delivery_fee:10,total:105}),30);
+ assert.equal(calculate({subtotal:20,discount:3,cost_total:19}),-2);
+ assert.equal(calculate({subtotal:20,discount:0,cost_total:20}),0);
+ assert.equal(calculate({subtotal:20,discount:0,cost_total:null}),null);
+ assert.equal(calculate({subtotal:10.1,discount:0.2,cost_total:9.9}),0);
+ const delivery=app.slice(app.indexOf('className="delivery-history-page"'),app.indexOf("{page==='balcao'&&"));
+ const counter=app.slice(app.indexOf('className="card counter-history-card"'),app.indexOf("{page==='fiados'&&"));
+ for(const section of [delivery,counter])assert.match(section,/<SaleProfit order=\{o\}\/>/);
+ assert.match(css,/\.history-sale-profit\.positive strong/);
+ assert.match(css,/\.history-sale-profit\.negative strong/);
+ assert.match(css,/\.history-sale-profit\.neutral strong/);
+});
