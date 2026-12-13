@@ -154,3 +154,18 @@ test('históricos Balcão e Delivery exibem o lucro bruto histórico por venda',
  assert.match(css,/\.history-sale-profit\.negative strong/);
  assert.match(css,/\.history-sale-profit\.neutral strong/);
 });
+
+test('margem por venda usa receita dos produtos após desconto, sem taxa de entrega',()=>{
+ const start=app.indexOf('function saleGrossMargin(');
+ const end=app.indexOf('const fmt=',start);
+ assert.ok(start>=0&&end>start);
+ const code=app.slice(start,end).replace('function saleGrossMargin(o:Order,profit:number|null):number|null','function saleGrossMargin(o,profit)');
+ const calc=new Function(code+';return saleGrossMargin;')();
+ assert.equal(calc({subtotal:100,discount:20,delivery_fee:10},20),25);
+ assert.equal(calc({subtotal:100,discount:20},-8),-10);
+ assert.equal(calc({subtotal:100,discount:20},0),0);
+ assert.equal(calc({subtotal:100,discount:100},-20),null);
+ assert.equal(calc({subtotal:100,discount:0},null),null);
+ assert.match(app,/className="history-profit-margin"/);
+ for(const color of ['positive','negative','neutral'])assert.ok(css.includes('.history-sale-profit.'+color+' .history-profit-margin'));
+});
