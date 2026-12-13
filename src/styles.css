@@ -4373,3 +4373,19 @@ thead th{background:#fbfcfe}
 .history-filter-tools .delivery-history-search{flex:1;min-width:220px;max-width:460px}
 .counter-history-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 0 14px}
 @media(max-width:720px){.history-filter-tools .history-date-filter,.counter-history-tools .history-date-filter{width:100%}.history-date-tabs{flex:none}.history-date-input{flex:1;min-width:0}.history-date-input input[type=date]{flex:1;min-width:125px;width:100%;font-size:16px}.history-filter-tools .delivery-history-search{width:100%;max-width:none;min-width:0;flex:1 1 100%}.history-date-tabs button{min-height:42px;padding:7px 11px}.counter-history-tools{padding-bottom:10px}}
+
+/* Resumo diário compacto, acima das vendas do Balcão e do Delivery. */
+.history-sales-summary{border:1px solid #dce6f2;background:#f3f7fc;border-radius:11px;padding:11px 15px;margin:0 0 12px}
+.delivery-history-card>.history-sales-summary{margin:0 14px 12px}
+.history-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;color:#506885;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px}
+.history-summary-heading small{font-size:11px;text-transform:none;letter-spacing:0;font-weight:650;color:#70839b;text-align:right}
+.history-summary-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.history-summary-metric{display:grid;gap:3px;min-width:0}
+.history-summary-metric:not(:first-child){border-left:1px solid #dce6f2;padding-left:14px}
+.history-summary-metric small{font-size:11px;color:#657b95;font-weight:650}
+.history-summary-metric strong{font-size:clamp(16px,1.7vw,21px);font-weight:850;color:#143d7e;font-variant-numeric:tabular-nums;line-height:1.2;overflow-wrap:anywhere}
+.history-summary-metric.positive strong{color:#16804c}
+.history-summary-metric.negative strong{color:#b42335}
+.history-summary-metric.neutral strong{color:#64748b}
+.history-summary-note{display:block;font-size:11px;color:#64748b;margin-top:8px}
+@media(max-width:720px){.history-sales-summary{padding:10px;margin-bottom:10px}.delivery-history-card>.history-sales-summary{margin:0 8px 10px}.history-summary-metrics{gap:7px}.history-summary-metric:not(:first-child){padding-left:8px}.history-summary-metric strong{font-size:clamp(13px,3.9vw,17px)}.history-summary-metric small{font-size:10px}.history-summary-heading{font-size:10px;letter-spacing:.1px}}
