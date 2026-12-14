@@ -47,3 +47,6 @@ create function public.get_public_catalog() returns jsonb language sql stable se
 $$;
 revoke all on function public.get_public_catalog() from public,anon,authenticated;
 grant execute on function public.get_public_catalog() to anon,authenticated;
+
+alter function public.get_public_catalog() security definer;
+revoke all on function private.catalog_public_payload() from public,anon,authenticated;
