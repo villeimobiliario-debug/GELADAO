@@ -138,3 +138,39 @@
 .catalog-viewer-media p{padding:18px;margin:0;text-align:center;color:#657a94}
 .catalog-viewer-back{width:100%;min-height:44px;border:0;border-radius:9px;background:#163c78;color:white;font-size:14px;font-weight:750;padding:10px}
 @media(max-width:720px){.catalog-viewer-panel{padding:12px;gap:10px}.catalog-viewer-media img{max-height:65dvh}}
+
+/* Public catalogue: stronger card contrast and a compact, horizontal price/quantity row. */
+.catalog-public{background:#e2e8f0}
+.catalog-public .catalog-category h2{color:#101f3b;margin-bottom:12px}
+.catalog-public .catalog-grid{gap:12px;align-items:start}
+.catalog-public .catalog-product{background:#fff;border:1px solid #cbd6e4;border-radius:13px;box-shadow:0 2px 6px #10243f0c;gap:8px;padding:11px;align-self:stretch}
+.catalog-public .catalog-product h3{font-weight:750;line-height:1.25;margin:0}
+.catalog-public .catalog-product .catalog-format{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;padding:8px 0 1px;border-top:1px solid #e2e8f0}
+.catalog-public .catalog-product .catalog-format>div:first-child{flex:1 0 auto;min-width:max-content;gap:3px}
+.catalog-public .catalog-product .catalog-format small{font-size:11px;line-height:1.15;color:#657a94}
+.catalog-public .catalog-product .catalog-format strong{font-size:15px;font-weight:800;line-height:1.2;color:#137448;font-variant-numeric:tabular-nums}
+.catalog-public .catalog-product .catalog-quantity{flex:0 0 auto;gap:3px;margin-left:auto;align-items:center}
+.catalog-public .catalog-product .catalog-quantity button{width:32px;height:38px;min-width:0;min-height:0;font-size:19px;border-radius:7px}
+.catalog-public .catalog-product .catalog-quantity span{min-width:15px;font-size:12px}
+@media(max-width:720px){
+ .catalog-public .catalog-content{padding:13px 10px}
+ .catalog-public .catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .catalog-public .catalog-product{padding:8px;gap:7px;border-radius:12px}
+ .catalog-public .catalog-product h3{font-size:13px}
+ .catalog-public .catalog-product .catalog-format{gap:3px;padding:7px 0 1px}
+ .catalog-public .catalog-product .catalog-format small{font-size:10px}
+ .catalog-public .catalog-product .catalog-format strong{font-size:13px}
+ .catalog-public .catalog-product .catalog-quantity{gap:2px}
+ .catalog-public .catalog-product .catalog-quantity button{width:29px;height:38px;font-size:18px}
+ .catalog-public .catalog-product .catalog-quantity span{min-width:13px;font-size:11px}
+}
+@media(min-width:341px) and (max-width:390px){
+ .catalog-public .catalog-product .catalog-quantity button{width:26px;height:36px}
+ .catalog-public .catalog-product .catalog-format strong{font-size:12px}
+ .catalog-public .catalog-product .catalog-format small{font-size:10px}
+}
+@media(max-width:340px){
+ .catalog-public .catalog-grid{grid-template-columns:1fr}
+ .catalog-public .catalog-product .catalog-format strong{font-size:15px}
+ .catalog-public .catalog-product .catalog-quantity button{width:38px;height:42px}
+}
