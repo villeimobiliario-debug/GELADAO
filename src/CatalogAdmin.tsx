@@ -41,10 +41,19 @@ function groupCatalogProducts(products:Product[],categories:Cat[]){
  return Array.from(groups.values()).sort((a,b)=>a.key==='none'?1:b.key==='none'?-1:a.name.localeCompare(b.name,'pt-BR')).map(g=>({...g,items:g.items.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))}));
 }
 function AdminProductPhoto({path,name,busy,disabled,onClick}:{path?:string|null;name:string;busy:boolean;disabled:boolean;onClick:()=>void}){
- const [failed,setFailed]=useState(false);
- useEffect(()=>setFailed(false),[path]);
- return <button type="button" className="catalog-admin-thumbnail" disabled={disabled} onClick={onClick} aria-label={(path?'Trocar foto de ':'Adicionar foto de ')+name} title={path?'Trocar foto':'Adicionar foto'}>
-  {busy?<span className="catalog-photo-spinner" role="status" aria-label="Salvando foto"/>:path&&!failed?<img src={catalogPhoto(path)} alt="" loading="lazy" onError={()=>setFailed(true)}/>:<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>}
+ // Explicit image dimensions and eager loading avoid a blank lazy image inside a WebKit button/grid.
+ const [image,setImage]=useState<{path:string;attempt:number;status:'loading'|'loaded'|'failed'}>({path:'',attempt:0,status:'loading'});
+ const state=image.path===path?image:{path:path||'',attempt:0,status:'loading' as const};
+ const update=(status:'loading'|'loaded'|'failed',attempt=state.attempt)=>setImage({path:path||'',attempt,status});
+ useEffect(()=>{
+  if(!path||state.status!=='failed'||state.attempt>=2)return;
+  const timer=window.setTimeout(()=>setImage({path,attempt:state.attempt+1,status:'loading'}),800*(state.attempt+1));
+  return()=>window.clearTimeout(timer);
+ },[path,state.status,state.attempt]);
+ const url=path?catalogPhoto(path)+(state.attempt?'?retry='+state.attempt:''):'';
+ return <button type="button" className="catalog-admin-thumbnail" disabled={disabled} onClick={onClick} aria-label={(path?'Trocar foto de ':'Adicionar foto de ')+name} title={path&&state.status==='failed'?'Foto não carregou. Toque para gerenciar.':path?'Trocar foto':'Adicionar foto'}>
+  {path&&state.status!=='failed'&&!busy&&<img key={url} src={url} alt="" width={46} height={46} loading="eager" decoding="async" className={state.status==='loaded'?'loaded':'loading'} onLoad={()=>update('loaded')} onError={()=>update('failed')}/>}
+  {busy||path&&state.status==='loading'?<span className="catalog-photo-spinner" role="status" aria-label={busy?'Salvando':'Carregando foto'}/>:!path||state.status==='failed'?<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>:null}
  </button>;
 }
 export default function CatalogAdmin({products,categories}:{products:Product[];categories:Cat[]}){
