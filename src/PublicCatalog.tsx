@@ -30,7 +30,7 @@ export function CatalogImage({path,name,icon='📦',onExpand}:{path?:string|null
  useEffect(()=>setFailed(false),[path]);
  const hasPhoto=Boolean(path&&!failed);
  const image=hasPhoto?<img src={catalogPhoto(path)} alt={name} loading="lazy" onError={()=>setFailed(true)}/>:<span aria-hidden="true">{icon}</span>;
- return hasPhoto&&onExpand?<button type="button" className="catalog-image catalog-image-trigger" aria-label={'Ampliar foto de '+name} onClick={onExpand}>{image}<span className="catalog-image-zoom" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg></span></button>:<div className="catalog-image">{image}</div>;
+ return hasPhoto&&onExpand?<button type="button" className="catalog-image catalog-image-trigger" aria-label={'Ampliar foto de '+name} onClick={onExpand}>{image}</button>:<div className="catalog-image">{image}</div>;
 }
 function CatalogPhotoViewer({photo,onClose}:{photo:{path:string;name:string};onClose:()=>void}){
  const dialogRef=useRef<HTMLDialogElement>(null);
