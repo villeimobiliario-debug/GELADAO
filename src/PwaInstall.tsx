@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import {useEffect,useState} from 'react';
 import './pwa.css';
 type InstallEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:'accepted'|'dismissed'}>};
