@@ -124,3 +124,18 @@
 .catalog-admin-list.compact .catalog-admin-thumbnail>img.loaded{opacity:1;visibility:visible}
 .catalog-admin-list.compact .catalog-admin-thumbnail>.catalog-photo-spinner{position:relative;z-index:1;flex:none}
 @media(max-width:720px){.catalog-admin-list.compact .catalog-admin-thumbnail>img{width:44px;height:44px}}
+
+/* Ampliação de fotos no catálogo público, sem recortar a imagem original. */
+.catalog-public .catalog-image-trigger{position:relative;border:0;padding:0;min-width:0;cursor:zoom-in;touch-action:manipulation;appearance:none;-webkit-appearance:none}
+.catalog-public .catalog-image-trigger>.catalog-image-zoom{position:absolute;right:7px;bottom:7px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#10243fc9;color:white;pointer-events:none}
+.catalog-photo-viewer{width:min(620px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);max-height:calc(100dvh - 24px);padding:0;border:0;border-radius:16px;background:#fff;color:#152b48;box-shadow:0 14px 48px #09172a55;overflow:auto}
+.catalog-photo-viewer::backdrop{background:#09172ad9}
+.catalog-viewer-panel{display:grid;gap:12px;padding:14px}
+.catalog-viewer-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.catalog-viewer-head h2{font-size:16px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+.catalog-viewer-head button{flex:none;width:42px;height:42px;border:1px solid #d7e1ed;border-radius:10px;background:#f1f5fb;color:#15365e;font-size:26px;line-height:1}
+.catalog-viewer-media{display:flex;align-items:center;justify-content:center;min-height:100px;background:#f4f7fb;border-radius:10px;overflow:hidden}
+.catalog-viewer-media img{display:block;max-width:100%;width:auto;height:auto;max-height:min(65vh,650px);max-height:min(65dvh,650px);object-fit:contain}
+.catalog-viewer-media p{padding:18px;margin:0;text-align:center;color:#657a94}
+.catalog-viewer-back{width:100%;min-height:44px;border:0;border-radius:9px;background:#163c78;color:white;font-size:14px;font-weight:750;padding:10px}
+@media(max-width:720px){.catalog-viewer-panel{padding:12px;gap:10px}.catalog-viewer-media img{max-height:65dvh}}
