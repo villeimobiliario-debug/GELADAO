@@ -116,3 +116,11 @@
 .catalog-photo-choice.catalog-photo-remove{color:#a82f40;background:#fff6f6;border-color:#f0d2d6}.catalog-photo-remove>span{background:#fbe5e7}
 @media(max-width:720px){.catalog-admin-list.compact{gap:8px}.catalog-admin-list.compact .catalog-admin-row{grid-template-columns:46px minmax(0,1fr) 42px;gap:8px;min-height:62px;padding:7px 0}.catalog-admin-thumbnail{width:46px;height:46px}.catalog-admin-list.compact .catalog-visibility{width:42px}.catalog-admin-list.compact .catalog-admin-product-name strong{font-size:13px}.catalog-admin-list.compact .catalog-admin-product-name small{font-size:11px}.catalog-admin-group-heading{font-size:11px;padding:8px}}
 @media(prefers-reduced-motion:reduce){.catalog-photo-spinner{animation:none}}
+
+/* Fixed image box: avoid Safari/PWA percentage sizing inside a grid button. */
+.catalog-admin-list.compact .catalog-admin-thumbnail{position:relative;display:flex;align-items:center;justify-content:center;appearance:none;-webkit-appearance:none;isolation:isolate}
+.catalog-admin-list.compact .catalog-admin-thumbnail>img{position:absolute;inset:0;width:46px;height:46px;max-width:none;max-height:none;min-width:0;min-height:0;object-fit:contain;object-position:center;display:block;background:#fff;border-radius:7px}
+.catalog-admin-list.compact .catalog-admin-thumbnail>img.loading{opacity:0}
+.catalog-admin-list.compact .catalog-admin-thumbnail>img.loaded{opacity:1;visibility:visible}
+.catalog-admin-list.compact .catalog-admin-thumbnail>.catalog-photo-spinner{position:relative;z-index:1;flex:none}
+@media(max-width:720px){.catalog-admin-list.compact .catalog-admin-thumbnail>img{width:44px;height:44px}}
