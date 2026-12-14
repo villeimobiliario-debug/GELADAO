@@ -234,3 +234,17 @@ test('gerenciamento do catálogo agrupa categorias e concentra ações de foto n
  assert.match(catalog,/catalog-photo-choice catalog-photo-remove/);
  assert.match(styles,/\.catalog-admin-list\.compact \.catalog-admin-row/);
 });
+
+test('miniaturas do catálogo carregam diretamente e exibem estado de carregamento ou fallback',()=>{
+ const catalog=readFileSync(new URL('../src/CatalogAdmin.tsx',import.meta.url),'utf8');
+ const styles=readFileSync(new URL('../src/catalog.css',import.meta.url),'utf8');
+ const photo=catalog.slice(catalog.indexOf('function AdminProductPhoto('),catalog.indexOf('export default function CatalogAdmin'));
+ assert.match(photo,/loading="eager"/);
+ assert.match(photo,/width=\{46\} height=\{46\}/);
+ assert.match(photo,/onLoad=\{\(\)=>update\('loaded'\)\}/);
+ assert.match(photo,/onError=\{\(\)=>update\('failed'\)\}/);
+ assert.match(photo,/state.attempt>=2/);
+ assert.match(photo,/catalog-photo-spinner/);
+ assert.match(styles,/\.catalog-admin-thumbnail>img\{position:absolute;inset:0;width:46px;height:46px/);
+ assert.match(styles,/\.catalog-admin-thumbnail>img\.loaded\{opacity:1;visibility:visible\}/);
+});
