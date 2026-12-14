@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import type {Cat,Product} from './App';
 import {supabase as sb} from './supabase';
-import {CATALOG_BUCKET,catalogUrl,CatalogImage,money,normalize,validWhatsapp,whatsappNumber} from './PublicCatalog';
+import {CATALOG_BUCKET,catalogUrl,catalogPhoto,money,normalize,validWhatsapp,whatsappNumber} from './PublicCatalog';
 
 type Settings={id:number;enabled:boolean;title:string;subtitle:string;whatsapp:string;show_prices:boolean};
 type ProductConfig={product_id:string;visible:boolean;photo_path:string|null};
@@ -30,6 +30,23 @@ async function resizePhoto(file:File):Promise<Blob>{
  }finally{URL.revokeObjectURL(url)}
 }
 
+function groupCatalogProducts(products:Product[],categories:Cat[]){
+ const groups=new Map<string,{key:string;name:string;items:Product[]}>();
+ for(const p of products){
+  const cat=categories.find(c=>c.id===p.category_id);
+  const key=cat?String(cat.id):'none';
+  if(!groups.has(key))groups.set(key,{key,name:cat?.name||'Sem categoria',items:[]});
+  groups.get(key)!.items.push(p);
+ }
+ return Array.from(groups.values()).sort((a,b)=>a.key==='none'?1:b.key==='none'?-1:a.name.localeCompare(b.name,'pt-BR')).map(g=>({...g,items:g.items.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))}));
+}
+function AdminProductPhoto({path,name,busy,disabled,onClick}:{path?:string|null;name:string;busy:boolean;disabled:boolean;onClick:()=>void}){
+ const [failed,setFailed]=useState(false);
+ useEffect(()=>setFailed(false),[path]);
+ return <button type="button" className="catalog-admin-thumbnail" disabled={disabled} onClick={onClick} aria-label={(path?'Trocar foto de ':'Adicionar foto de ')+name} title={path?'Trocar foto':'Adicionar foto'}>
+  {busy?<span className="catalog-photo-spinner" role="status" aria-label="Salvando foto"/>:path&&!failed?<img src={catalogPhoto(path)} alt="" loading="lazy" onError={()=>setFailed(true)}/>:<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>}
+ </button>;
+}
 export default function CatalogAdmin({products,categories}:{products:Product[];categories:Cat[]}){
  const [settings,setSettings]=useState<Settings>(initial),[published,setPublished]=useState(false),[configs,setConfigs]=useState<Record<string,ProductConfig>>({});
  const [loading,setLoading]=useState(true),[ready,setReady]=useState(false),[saving,setSaving]=useState(false),[working,setWorking]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState('');
@@ -57,6 +74,7 @@ export default function CatalogAdmin({products,categories}:{products:Product[];c
  const isEligible=(p:Product)=>p.active&&(p.category_id==null||categories.find(c=>c.id===p.category_id)?.active!==false);
  const isVisible=(p:Product)=>isEligible(p)&&(configs[p.id]?.visible??true);
  const listed=useMemo(()=>products.filter(p=>normalize(p.name).includes(normalize(query))&&(category==='all'||(category==='none'?p.category_id==null:String(p.category_id)===category))&&(visibility==='all'||(visibility==='visible'?p.active&&(configs[p.id]?.visible??true)&&(p.category_id==null||categories.find(c=>c.id===p.category_id)?.active!==false):!p.active||!(configs[p.id]?.visible??true)||categories.find(c=>c.id===p.category_id)?.active===false))).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')),[products,categories,query,category,visibility,configs]);
+ const grouped=useMemo(()=>groupCatalogProducts(listed,categories),[listed,categories]);
  const update=<K extends keyof Settings,>(key:K,value:Settings[K])=>setSettings(old=>({...old,[key]:value}));
  async function saveSettings(e:FormEvent){
   e.preventDefault();if(lock.current||!ready)return;
@@ -114,14 +132,16 @@ export default function CatalogAdmin({products,categories}:{products:Product[];c
   </section>
   {error&&<div className="catalog-alert" role="alert">{error}</div>}
   {notice&&<div className="notice" role="status">{notice}<button type="button" onClick={()=>setNotice('')}>×</button></div>}
-  {ready&&<section className="card catalog-admin-products"><div className="catalog-admin-head"><div><h2>Produtos no catálogo</h2><p>Fotos e visibilidade são independentes do cadastro de vendas.</p></div><span className="catalog-status live">{products.filter(isVisible).length} visíveis</span></div>
+  {ready&&<section className="card catalog-admin-products"><div className="catalog-admin-head"><div><h2>Produtos no catálogo</h2><p>Toque na foto do produto para adicionar ou alterar.</p></div><span className="catalog-status live">{products.filter(isVisible).length} visíveis</span></div>
    <div className="catalog-admin-filters"><input type="search" placeholder="Buscar produto…" aria-label="Buscar produto do catálogo" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Categoria" value={category} onChange={e=>setCategory(e.target.value)}><option value="all">Todas as categorias</option>{categories.map(c=><option key={c.id} value={String(c.id)}>{c.name}</option>)}<option value="none">Sem categoria</option></select><select aria-label="Visibilidade" value={visibility} onChange={e=>setVisibility(e.target.value)}><option value="all">Todos os produtos</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option></select></div>
-   <div className="catalog-admin-list">{listed.map(p=>{const cfg=configs[p.id],cat=categories.find(c=>c.id===p.category_id);return <article className="catalog-admin-row" key={p.id}>
-    <CatalogImage path={cfg?.photo_path} name={p.name} icon={cat?.icon||'📦'}/>
-    <div className="catalog-admin-product-name"><strong>{p.name}</strong><small>{cat?.name||'Sem categoria'} · {money(Number(p.sale_price))}{p.fardo_enabled?' · Fardo '+money(Number(p.fardo_sale_price)):''}</small>{!isEligible(p)&&<small>Inativo no cadastro do PDV</small>}</div>
-    <div className="catalog-admin-photo-actions"><button type="button" className="outline catalog-photo-button" disabled={blocked} onClick={()=>selectPhoto(p)}>{working===p.id?'Salvando…':cfg?.photo_path?'Trocar foto':'Adicionar foto'}</button>{cfg?.photo_path&&<button type="button" className="outline" disabled={blocked} onClick={()=>void changePhoto(p)}>Remover foto</button>}</div>
-    <label className="catalog-visibility"><input type="checkbox" checked={isVisible(p)} disabled={blocked||!isEligible(p)} onChange={e=>void changeVisible(p,e.target.checked)}/><span>{isVisible(p)?'Visível':'Oculto'}</span></label>
-   </article>})}{!listed.length&&<p>Nenhum produto encontrado.</p>}</div>
+   <div className="catalog-admin-list compact">{grouped.map(group=><section className="catalog-admin-group" key={group.key} aria-label={group.name}>
+    <h3 className="catalog-admin-group-heading">{group.name}<small>{group.items.length} {group.items.length===1?'produto':'produtos'}</small></h3>
+    {group.items.map(p=>{const cfg=configs[p.id];return <article className="catalog-admin-row" key={p.id}>
+     <AdminProductPhoto path={cfg?.photo_path} name={p.name} busy={working===p.id} disabled={blocked} onClick={()=>selectPhoto(p)}/>
+     <div className="catalog-admin-product-name"><strong>{p.name}</strong><small>{money(Number(p.sale_price))}{p.fardo_enabled?' · Fardo '+money(Number(p.fardo_sale_price)):''}</small>{!isEligible(p)&&<small>Inativo no cadastro do PDV</small>}</div>
+     <label className="catalog-visibility" title={isVisible(p)?'Visível no catálogo':'Oculto no catálogo'}><input type="checkbox" aria-label={'Exibir '+p.name+' no catálogo'} checked={isVisible(p)} disabled={blocked||!isEligible(p)} onChange={e=>void changeVisible(p,e.target.checked)}/></label>
+    </article>})}
+   </section>)}{!listed.length&&<p>Nenhum produto encontrado.</p>}</div>
   </section>}
   {photoTarget&&<div className="catalog-photo-backdrop" onClick={()=>setPhotoTarget(null)}><section className="catalog-photo-sheet" role="dialog" aria-modal="true" aria-label="Adicionar foto do produto" onClick={e=>e.stopPropagation()}>
    <div className="catalog-photo-head"><div><h2>{configs[photoTarget.id]?.photo_path?'Trocar foto':'Adicionar foto'}</h2><p>{photoTarget.name}</p></div><button type="button" className="outline" aria-label="Fechar" onClick={()=>setPhotoTarget(null)}>×</button></div>
@@ -129,6 +149,7 @@ export default function CatalogAdmin({products,categories}:{products:Product[];c
    <button type="button" className="catalog-photo-choice" onClick={()=>galleryInput.current?.click()}><span aria-hidden="true">▧</span><div><b>{cameraAvailable?'Escolher da galeria':'Escolher arquivo'}</b><small>Usar uma imagem existente</small></div></button>
    <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={e=>{const file=e.target.files?.[0];e.target.value='';takeSelectedPhoto(file)}}/>
    <input ref={galleryInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={e=>{const file=e.target.files?.[0];e.target.value='';takeSelectedPhoto(file)}}/>
+   {configs[photoTarget.id]?.photo_path&&<button type="button" className="catalog-photo-choice catalog-photo-remove" disabled={blocked} onClick={()=>{const product=photoTarget;setPhotoTarget(null);void changePhoto(product)}}><span aria-hidden="true">−</span><div><b>Remover foto</b><small>Deixar o produto sem imagem</small></div></button>}
    <button type="button" className="outline catalog-photo-cancel" onClick={()=>setPhotoTarget(null)}>Cancelar</button>
   </section></div>}
  </div>;
