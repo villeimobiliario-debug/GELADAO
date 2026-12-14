@@ -6,6 +6,7 @@ import StockPage from './StockPage';
 import Dashboard from './Dashboard';
 import MobileDelivery from './MobileDelivery';
 import CatalogAdmin from './CatalogAdmin';
+import PwaInstall from './PwaInstall';
 import {QRCodeSVG} from 'qrcode.react';
 import {buildPixPayload} from './pix';
 import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
@@ -1658,7 +1659,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
  if(!staff?.active)return <main className="auth-shell"><section className="card login"><div className="login-logo">G</div><h2>Cadastro aguardando autorização</h2><p>Seu login existe, mas seu perfil ainda não foi habilitado como operador ou administrador do GELADÃO.</p><p>Peça ao administrador que vincule seu usuário no painel seguro do Supabase.</p><div className="actions"><button className="primary" onClick={()=>void loadStaff(user.id)}>Verificar autorização</button><button className="outline" onClick={()=>void logout()}>Sair</button></div></section></main>;
  return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.filter(([id])=>id!=='catalogo'||admin).map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>navigatePage(id)}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
  {mobile&&<button type="button" className="mobile-drawer-backdrop" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
- <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
+ <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><PwaInstall/><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
  {page==='dashboard'&&<Dashboard revision={dashboardRevision}/>}
   {page==='delivery'&&<section className="delivery-history-page">
