@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "GELADÃO — Sistema PDV",
+  "short_name": "GELADÃO",
+  "description": "Sistema de gestão e ponto de venda do GELADÃO.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101f3b",
+  "theme_color": "#101f3b",
+  "icons": [
+    {
+      "src": "/icons/geladao-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/geladao-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "prefer_related_applications": false
+}
