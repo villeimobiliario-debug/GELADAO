@@ -203,3 +203,15 @@ test('resumo diário soma todas as vendas da data e calcula margem ponderada',()
  assert.match(css,/\.history-summary-metric\.positive strong/);
  assert.match(css,/\.history-summary-metric\.negative strong/);
 });
+
+test('catálogo oferece captura traseira nativa e seleção de galeria separadas',()=>{
+ const catalog=readFileSync(new URL('../src/CatalogAdmin.tsx',import.meta.url),'utf8');
+ const styles=readFileSync(new URL('../src/catalog.css',import.meta.url),'utf8');
+ assert.match(catalog,/ref=\{cameraInput\} type="file" accept="image\/\*" capture="environment"/);
+ assert.match(catalog,/ref=\{galleryInput\} type="file" accept="image\/jpeg,image\/png,image\/webp,image\/gif" hidden/);
+ assert.match(catalog,/onClick=\{\(\)=>cameraInput.current\?\.click\(\)\}/);
+ assert.match(catalog,/onClick=\{\(\)=>galleryInput.current\?\.click\(\)\}/);
+ assert.match(catalog,/void changePhoto\(product,file\)/);
+ assert.match(catalog,/resizePhoto\(file\)/);
+ assert.match(styles,/\.catalog-photo-sheet/);
+});
