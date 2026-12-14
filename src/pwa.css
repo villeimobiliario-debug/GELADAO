@@ -1,0 +1,8 @@
+.pwa-install-button{white-space:nowrap;font-size:12px;padding:8px 12px}
+.pwa-guide-backdrop{position:fixed;inset:0;z-index:300;background:#09182bbd;display:flex;align-items:center;justify-content:center;padding:16px}
+.pwa-guide{width:min(450px,100%);max-height:90dvh;overflow:auto;padding:22px;border:1px solid #dce7f5;border-radius:16px;background:white;color:#173454;display:grid;gap:9px;box-shadow:0 15px 45px #06122355}
+.pwa-guide-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pwa-guide-head h2{margin:0}.pwa-guide-head button{border:0;background:#edf3fa;color:#173454;font-size:24px;border-radius:8px;width:36px;height:36px}
+.pwa-guide p{font-size:13px;color:#58718e;margin:0 0 5px;line-height:1.5}.pwa-guide b{font-size:14px}.pwa-guide small{line-height:1.5}.pwa-guide .primary{margin-top:8px}
+@media(max-width:720px){.pwa-install-button{font-size:11px;padding:7px 9px}.headright{flex-wrap:wrap;justify-content:flex-end}.pwa-guide{padding:17px}}
+@media(display-mode:standalone){html{min-height:100%}body{min-height:100dvh}.app,.auth-shell{min-height:100dvh}.sidebar{height:100dvh;min-height:100dvh}.pwa-install-button{display:none}}
