@@ -5,13 +5,14 @@ import {supabase as sb} from './supabase';
 import StockPage from './StockPage';
 import Dashboard from './Dashboard';
 import MobileDelivery from './MobileDelivery';
+import CatalogAdmin from './CatalogAdmin';
 import {QRCodeSVG} from 'qrcode.react';
 import {buildPixPayload} from './pix';
 import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
 import {checkoutErrorMessage,readableError} from './checkoutErrors';
 import {formatCounterPrice,parseCounterPrice} from './counterPrice';
 
-type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'config';
+type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'catalogo'|'config';
 type Staff={user_id:string;role:'admin'|'operador';active:boolean;display_name:string};
 export type Cat={id:number;name:string;icon:string|null;active:boolean};
 export type Product={id:string;category_id:number|null;name:string;sku:string|null;barcode:string|null;unit:string;purchase_price:number;sale_price:number;track_stock:boolean;stock_qty:number;min_stock:number;active:boolean;fardo_enabled:boolean;units_per_fardo:number;fardo_sale_price:number;fardo_barcode:string|null;closed_fardos:number;loose_units:number};
@@ -65,7 +66,7 @@ type SaleDraft={
  counterPendingProductId:string|null;counterSaleFormat:SaleFormat;
  counterChoosingFormat:boolean;customerDetailsOpen:boolean;
 };
-const tabs:[Page,string,string][]=[['dashboard','Dashboard','▦'],['balcao','PDV Balcão','▤'],['delivery','PDV Delivery','▥'],['estoque','Estoque','◫'],['fiados','Fiados','▧'],['produtos','Produtos','◫'],['clientes','Clientes','♙'],['relatorios','Relatórios','▧'],['config','Configurações','⚙']];
+const tabs:[Page,string,string][]=[['dashboard','Dashboard','▦'],['balcao','PDV Balcão','▤'],['delivery','PDV Delivery','▥'],['estoque','Estoque','◫'],['fiados','Fiados','▧'],['produtos','Produtos','◫'],['clientes','Clientes','♙'],['relatorios','Relatórios','▧'],['catalogo','Meu Catálogo','▣'],['config','Configurações','⚙']];
 const initialForm:Form={customer_id:'',customer_name:'',customer_phone:'',street:'',neighborhood:'',house_number:'',complement:'',note:'',delivery_fee:'0',discount:'0',payment_method:'nao_informado',paid:false,collect_on_delivery:false,delivery_collection_amount:''};
 const paymentLabels:{[key:string]:string}={nao_informado:'Não informado',dinheiro:'Dinheiro',pix:'Pix',cartao:'Cartão',misto:'Misto',conta:'Conta / Fiado'};
 const cash=(n:number)=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -951,7 +952,7 @@ function App(){
   });
  }
  function navigatePage(id:Page){
-  if(busy)return;
+  if(busy||(id==='catalogo'&&!admin))return;
   setMobile(false);setNotice('');
   if(id==='balcao'||(id==='delivery'&&(pausedSalesRef.current.delivery||(saleOpen&&saleChannel==='delivery')))){
    openSale(id);return;
@@ -1655,7 +1656,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   {notice&&<p className="notice" role="status">{notice}</p>}<small>Acesso exclusivo a usuários autorizados. Não há cadastro público.</small>
  </form></main>;
  if(!staff?.active)return <main className="auth-shell"><section className="card login"><div className="login-logo">G</div><h2>Cadastro aguardando autorização</h2><p>Seu login existe, mas seu perfil ainda não foi habilitado como operador ou administrador do GELADÃO.</p><p>Peça ao administrador que vincule seu usuário no painel seguro do Supabase.</p><div className="actions"><button className="primary" onClick={()=>void loadStaff(user.id)}>Verificar autorização</button><button className="outline" onClick={()=>void logout()}>Sair</button></div></section></main>;
- return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>navigatePage(id)}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
+ return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.filter(([id])=>id!=='catalogo'||admin).map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>navigatePage(id)}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
  {mobile&&<button type="button" className="mobile-drawer-backdrop" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
  <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
@@ -1960,6 +1961,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    </tr>)}</tbody></table>
    {!visibleHistory.length&&<p className="history-empty">Nenhuma venda encontrada nesta lista.</p>}
   </div></section></>}
+ {page==='catalogo'&&admin&&<CatalogAdmin products={products} categories={cats}/>}
  {page==='config'&&<section className="card settings"><h2>Configurações da distribuidora</h2><form onSubmit={saveSettings}><label>Nome<input disabled={!admin} value={settings.store_name} onChange={e=>setSettings(s=>({...s,store_name:e.target.value}))}/></label><label>Subtítulo<input disabled={!admin} value={settings.store_subtitle} onChange={e=>setSettings(s=>({...s,store_subtitle:e.target.value}))}/></label><label>Telefone<input disabled={!admin} value={settings.store_phone||''} onChange={e=>setSettings(s=>({...s,store_phone:e.target.value}))}/></label><label>Endereço no cupom<input disabled={!admin} value={settings.store_address||''} onChange={e=>setSettings(s=>({...s,store_address:e.target.value}))}/></label><label>Rodapé do cupom<input disabled={!admin} value={settings.receipt_footer||''} onChange={e=>setSettings(s=>({...s,receipt_footer:e.target.value}))}/></label><fieldset className="settings-pix">
   <legend>Pix no caixa · QR Code</legend>
   <p>Cadastre a chave Pix que recebe o dinheiro. Ao selecionar Pix no Balcão, o QR Code será calculado com o valor exato da venda. Não há confirmação automática do banco.</p>
