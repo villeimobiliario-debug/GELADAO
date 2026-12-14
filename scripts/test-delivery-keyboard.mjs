@@ -215,3 +215,22 @@ test('catálogo oferece captura traseira nativa e seleção de galeria separadas
  assert.match(catalog,/resizePhoto\(file\)/);
  assert.match(styles,/\.catalog-photo-sheet/);
 });
+
+test('gerenciamento do catálogo agrupa categorias e concentra ações de foto na miniatura',()=>{
+ const catalog=readFileSync(new URL('../src/CatalogAdmin.tsx',import.meta.url),'utf8');
+ const styles=readFileSync(new URL('../src/catalog.css',import.meta.url),'utf8');
+ const code=catalog.slice(catalog.indexOf('function groupCatalogProducts('),catalog.indexOf('function AdminProductPhoto('))
+  .replace('products:Product[],categories:Cat[]','products,categories')
+  .replace('new Map<string,{key:string;name:string;items:Product[]}>()','new Map()')
+  .replace('groups.get(key)!.items','groups.get(key).items');
+ const group=new Function(code+';return groupCatalogProducts;')();
+ const result=group([{id:'1',category_id:2,name:'Z'},{id:'2',category_id:1,name:'B'},{id:'3',category_id:1,name:'A'},{id:'4',category_id:null,name:'Outro'}],[{id:1,name:'Água'},{id:2,name:'Cerveja'}]);
+ assert.deepEqual(result.map(g=>[g.name,g.items.map(p=>p.name)]),[['Água',['A','B']],['Cerveja',['Z']],['Sem categoria',['Outro']]]);
+ assert.match(catalog,/grouped.map\(group=>/);
+ assert.match(catalog,/<AdminProductPhoto path=\{cfg\?\.photo_path\}/);
+ assert.match(catalog,/<circle cx="12" cy="12" r="9"\/><path d="M8 12h8"\/>/);
+ assert.match(catalog,/aria-label=\{'Exibir '\+p.name\+' no catálogo'\}/);
+ assert.doesNotMatch(catalog,/className="catalog-admin-photo-actions"/);
+ assert.match(catalog,/catalog-photo-choice catalog-photo-remove/);
+ assert.match(styles,/\.catalog-admin-list\.compact \.catalog-admin-row/);
+});
