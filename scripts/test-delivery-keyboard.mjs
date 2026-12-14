@@ -248,3 +248,19 @@ test('miniaturas do catálogo carregam diretamente e exibem estado de carregamen
  assert.match(styles,/\.catalog-admin-thumbnail>img\{position:absolute;inset:0;width:46px;height:46px/);
  assert.match(styles,/\.catalog-admin-thumbnail>img\.loaded\{opacity:1;visibility:visible\}/);
 });
+
+test('catálogo público amplia somente fotos existentes e fecha sem alterar carrinho',()=>{
+ const catalog=readFileSync(new URL('../src/PublicCatalog.tsx',import.meta.url),'utf8');
+ const styles=readFileSync(new URL('../src/catalog.css',import.meta.url),'utf8');
+ const viewer=catalog.slice(catalog.indexOf('function CatalogPhotoViewer('),catalog.indexOf('async function fetchCatalog('));
+ assert.match(catalog,/hasPhoto&&onExpand\?<button/);
+ assert.match(catalog,/setPreviewPhoto\(\{path:p.photo_path,name:p.name\}\)/);
+ assert.match(catalog,/<CatalogPhotoViewer photo=\{previewPhoto\} onClose=\{\(\)=>setPreviewPhoto\(null\)\}/);
+ assert.match(viewer,/dialog.showModal\(\)/);
+ assert.match(viewer,/onCancel=\{e=>\{e.preventDefault\(\);onClose\(\)\}\}/);
+ assert.match(viewer,/e.target===e.currentTarget/);
+ assert.match(viewer,/Voltar ao catálogo/);
+ assert.match(viewer,/active\?\.focus\(\{preventScroll:true\}\)/);
+ assert.doesNotMatch(viewer,/setCart|location.href|scrollTo\(/);
+ assert.match(styles,/\.catalog-viewer-media img\{[^}]*object-fit:contain/);
+});
