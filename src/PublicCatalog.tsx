@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {supabase as sb} from './supabase';
 import './catalog.css';
 
@@ -25,10 +25,31 @@ export function whatsappMessage(title:string,lines:ResolvedLine[],showPrices:boo
  const items=lines.map(l=>l.qty+'× '+l.p.name+' — '+formatName(l.p,l.format)+(showPrices&&l.price!==null?' — '+money(Number(l.price)*l.qty):''));
  return ['Olá! Gostaria de fazer um pedido no '+title+'.','','*RESUMO DO PEDIDO*',...items,'',...(showPrices?['*Subtotal: '+money(subtotal(lines))+'*']:[]),'Por favor, confirme a disponibilidade, a taxa de entrega, o endereço e a forma de pagamento.'].join('\n');
 }
-export function CatalogImage({path,name,icon='📦'}:{path?:string|null;name:string;icon?:string}){
+export function CatalogImage({path,name,icon='📦',onExpand}:{path?:string|null;name:string;icon?:string;onExpand?:()=>void}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[path]);
- return <div className="catalog-image">{path&&!failed?<img src={catalogPhoto(path)} alt={name} loading="lazy" onError={()=>setFailed(true)}/>:<span aria-hidden="true">{icon}</span>}</div>;
+ const hasPhoto=Boolean(path&&!failed);
+ const image=hasPhoto?<img src={catalogPhoto(path)} alt={name} loading="lazy" onError={()=>setFailed(true)}/>:<span aria-hidden="true">{icon}</span>;
+ return hasPhoto&&onExpand?<button type="button" className="catalog-image catalog-image-trigger" aria-label={'Ampliar foto de '+name} onClick={onExpand}>{image}<span className="catalog-image-zoom" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg></span></button>:<div className="catalog-image">{image}</div>;
+}
+function CatalogPhotoViewer({photo,onClose}:{photo:{path:string;name:string};onClose:()=>void}){
+ const dialogRef=useRef<HTMLDialogElement>(null);
+ const [failed,setFailed]=useState(false);
+ useEffect(()=>{
+  const dialog=dialogRef.current;
+  const active=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  const overflow=document.body.style.overflow;
+  document.body.style.overflow='hidden';
+  if(dialog&&!dialog.open)dialog.showModal();
+  return()=>{if(dialog?.open)dialog.close();document.body.style.overflow=overflow;active?.focus({preventScroll:true})};
+ },[]);
+ return <dialog ref={dialogRef} className="catalog-photo-viewer" aria-labelledby="catalog-viewer-title" onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
+  <section className="catalog-viewer-panel">
+   <div className="catalog-viewer-head"><h2 id="catalog-viewer-title">{photo.name}</h2><button type="button" autoFocus aria-label="Fechar foto" onClick={onClose}>×</button></div>
+   <div className="catalog-viewer-media">{failed?<p role="alert">Não foi possível carregar a foto.</p>:<img src={catalogPhoto(photo.path)} alt={photo.name} onError={()=>setFailed(true)}/>}</div>
+   <button type="button" className="catalog-viewer-back" onClick={onClose}>Voltar ao catálogo</button>
+  </section>
+ </dialog>;
 }
 async function fetchCatalog():Promise<CatalogPayload>{
  const {data,error}=await sb.rpc('get_public_catalog');
@@ -39,6 +60,7 @@ async function fetchCatalog():Promise<CatalogPayload>{
 export default function PublicCatalog(){
  const [payload,setPayload]=useState<CatalogPayload|null>(null),[error,setError]=useState(''),[query,setQuery]=useState(''),[category,setCategory]=useState('all');
  const [cart,setCart]=useState<CartEntry[]>([]),[cartOpen,setCartOpen]=useState(false),[sending,setSending]=useState(false),[message,setMessage]=useState('');
+ const [previewPhoto,setPreviewPhoto]=useState<{path:string;name:string}|null>(null);
  const refresh=useCallback(async()=>{try{setPayload(await fetchCatalog());setError('')}catch(e){setError(e instanceof Error?e.message:'Não foi possível carregar o catálogo.')}},[]);
  useEffect(()=>{document.title='GELADÃO | Catálogo de bebidas';void refresh();window.addEventListener('focus',refresh);const timer=window.setInterval(refresh,60000);return()=>{window.removeEventListener('focus',refresh);window.clearInterval(timer)}},[refresh]);
  const products=payload?.enabled?payload.products:[];
@@ -75,12 +97,13 @@ export default function PublicCatalog(){
    {error&&<p role="alert" className="catalog-alert">Conexão indisponível. Atualize antes de enviar seu pedido.</p>}
    {!filtered.length&&<p className="catalog-empty">Nenhum produto encontrado.</p>}
    {categories.filter(c=>filtered.some(p=>p.category===c)).map(c=><section key={c} className="catalog-category"><h2>{c}</h2><div className="catalog-grid">{filtered.filter(p=>p.category===c).map(p=><article className="catalog-product" key={p.id}>
-    <CatalogImage path={p.photo_path} name={p.name} icon={p.icon}/><h3>{p.name}</h3>
+    <CatalogImage path={p.photo_path} name={p.name} icon={p.icon} onExpand={()=>{if(p.photo_path)setPreviewPhoto({path:p.photo_path,name:p.name})}}/><h3>{p.name}</h3>
     {(['unidade',...(p.fardo_enabled?['fardo']:[])] as Format[]).map(f=><div className="catalog-format" key={f}><div><small>{formatName(p,f)}</small>{showPrices&&priceFor(p,f)!==null&&<strong>{money(Number(priceFor(p,f)))}</strong>}</div><div className="catalog-quantity"><button type="button" disabled={!qty(p.id,f)} aria-label={'Retirar '+p.name+' '+f} onClick={()=>change(p.id,f,-1)}>−</button><span>{qty(p.id,f)}</span><button type="button" disabled={qty(p.id,f)>=999} aria-label={'Adicionar '+p.name+' '+f} onClick={()=>change(p.id,f,1)}>+</button></div></div>)}
    </article>)}</div></section>)}
    <p className="catalog-disclaimer">Disponibilidade, entrega e pagamento serão confirmados pelo WhatsApp. Este catálogo não realiza cobranças nem confirma vendas automaticamente.</p>
   </div>
   <div className="catalog-bottom"><div><small>{count} {count===1?'item':'itens'} no carrinho</small><strong>{showPrices?money(amount):'Seu pedido'}</strong></div><button type="button" disabled={!count} onClick={()=>setCartOpen(true)}>Ver carrinho →</button></div>
+  {previewPhoto&&<CatalogPhotoViewer photo={previewPhoto} onClose={()=>setPreviewPhoto(null)}/>}
   {cartOpen&&<div className="catalog-backdrop" onClick={()=>{if(!sending)setCartOpen(false)}}><section className="catalog-cart" role="dialog" aria-modal="true" aria-label="Resumo do pedido" onClick={e=>e.stopPropagation()}><div className="catalog-cart-header"><h2>Seu pedido</h2><button type="button" disabled={sending} onClick={()=>setCartOpen(false)} aria-label="Fechar carrinho">×</button></div>
    {lines.map(l=><div className="catalog-cart-row" key={l.p.id+':'+l.format}><div><b>{l.p.name}</b><small>{formatName(l.p,l.format)}{showPrices&&l.price!==null?' · '+money(Number(l.price)*l.qty):''}</small></div><div className="catalog-quantity"><button type="button" disabled={sending} onClick={()=>change(l.p.id,l.format,-1)}>−</button><span>{l.qty}</span><button type="button" disabled={sending||l.qty>=999} onClick={()=>change(l.p.id,l.format,1)}>+</button></div></div>)}
    {!lines.length&&<p>Seu carrinho está vazio.</p>}
