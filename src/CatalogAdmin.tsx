@@ -10,7 +10,8 @@ const initial:Settings={id:1,enabled:false,title:'GELADÃO',subtitle:'Distribuid
 const errorText=(e:unknown)=>e instanceof Error?e.message:typeof e==='object'&&e&&'message'in e?String(e.message):'Não foi possível concluir. Tente novamente.';
 
 async function resizePhoto(file:File):Promise<Blob>{
- if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))throw Error('Escolha uma imagem JPG, PNG, WEBP ou GIF.');
+ if(file.type&&!['image/jpeg','image/jpg','image/png','image/webp','image/gif'].includes(file.type))throw Error('Escolha uma imagem JPG, PNG, WEBP ou GIF.');
+ if(!file.size)throw Error('A foto está vazia. Tente novamente.');
  if(file.size>20*1024*1024)throw Error('Escolha uma foto de até 20 MB.');
  const url=URL.createObjectURL(file);
  try{
@@ -34,6 +35,11 @@ export default function CatalogAdmin({products,categories}:{products:Product[];c
  const [loading,setLoading]=useState(true),[ready,setReady]=useState(false),[saving,setSaving]=useState(false),[working,setWorking]=useState(''),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const [query,setQuery]=useState(''),[category,setCategory]=useState('all'),[visibility,setVisibility]=useState('all');
  const lock=useRef(false);
+ const cameraAvailable=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||window.matchMedia('(any-pointer: coarse)').matches;
+ const [photoTarget,setPhotoTarget]=useState<Product|null>(null);
+ const cameraInput=useRef<HTMLInputElement>(null),galleryInput=useRef<HTMLInputElement>(null);
+ function selectPhoto(p:Product){if(lock.current||!ready)return;setPhotoTarget(p);}
+ function takeSelectedPhoto(file?:File){if(!file||!photoTarget)return;const product=photoTarget;setPhotoTarget(null);void changePhoto(product,file);}
  async function load(){
   setLoading(true);setError('');setReady(false);
   try{
@@ -113,9 +119,17 @@ export default function CatalogAdmin({products,categories}:{products:Product[];c
    <div className="catalog-admin-list">{listed.map(p=>{const cfg=configs[p.id],cat=categories.find(c=>c.id===p.category_id);return <article className="catalog-admin-row" key={p.id}>
     <CatalogImage path={cfg?.photo_path} name={p.name} icon={cat?.icon||'📦'}/>
     <div className="catalog-admin-product-name"><strong>{p.name}</strong><small>{cat?.name||'Sem categoria'} · {money(Number(p.sale_price))}{p.fardo_enabled?' · Fardo '+money(Number(p.fardo_sale_price)):''}</small>{!isEligible(p)&&<small>Inativo no cadastro do PDV</small>}</div>
-    <div className="catalog-admin-photo-actions"><label className={'outline catalog-upload '+(blocked?'disabled':'')}>{working===p.id?'Salvando…':cfg?.photo_path?'Trocar foto':'Adicionar foto'}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={blocked} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void changePhoto(p,file)}}/></label>{cfg?.photo_path&&<button type="button" className="outline" disabled={blocked} onClick={()=>void changePhoto(p)}>Remover foto</button>}</div>
+    <div className="catalog-admin-photo-actions"><button type="button" className="outline catalog-photo-button" disabled={blocked} onClick={()=>selectPhoto(p)}>{working===p.id?'Salvando…':cfg?.photo_path?'Trocar foto':'Adicionar foto'}</button>{cfg?.photo_path&&<button type="button" className="outline" disabled={blocked} onClick={()=>void changePhoto(p)}>Remover foto</button>}</div>
     <label className="catalog-visibility"><input type="checkbox" checked={isVisible(p)} disabled={blocked||!isEligible(p)} onChange={e=>void changeVisible(p,e.target.checked)}/><span>{isVisible(p)?'Visível':'Oculto'}</span></label>
    </article>})}{!listed.length&&<p>Nenhum produto encontrado.</p>}</div>
   </section>}
+  {photoTarget&&<div className="catalog-photo-backdrop" onClick={()=>setPhotoTarget(null)}><section className="catalog-photo-sheet" role="dialog" aria-modal="true" aria-label="Adicionar foto do produto" onClick={e=>e.stopPropagation()}>
+   <div className="catalog-photo-head"><div><h2>{configs[photoTarget.id]?.photo_path?'Trocar foto':'Adicionar foto'}</h2><p>{photoTarget.name}</p></div><button type="button" className="outline" aria-label="Fechar" onClick={()=>setPhotoTarget(null)}>×</button></div>
+   {cameraAvailable&&<button type="button" className="catalog-photo-choice camera" onClick={()=>cameraInput.current?.click()}><span aria-hidden="true">📷</span><div><b>Tirar foto</b><small>Abrir a câmera traseira</small></div></button>}
+   <button type="button" className="catalog-photo-choice" onClick={()=>galleryInput.current?.click()}><span aria-hidden="true">▧</span><div><b>{cameraAvailable?'Escolher da galeria':'Escolher arquivo'}</b><small>Usar uma imagem existente</small></div></button>
+   <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={e=>{const file=e.target.files?.[0];e.target.value='';takeSelectedPhoto(file)}}/>
+   <input ref={galleryInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={e=>{const file=e.target.files?.[0];e.target.value='';takeSelectedPhoto(file)}}/>
+   <button type="button" className="outline catalog-photo-cancel" onClick={()=>setPhotoTarget(null)}>Cancelar</button>
+  </section></div>}
  </div>;
 }
