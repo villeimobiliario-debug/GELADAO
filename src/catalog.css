@@ -127,7 +127,6 @@
 
 /* Ampliação de fotos no catálogo público, sem recortar a imagem original. */
 .catalog-public .catalog-image-trigger{position:relative;border:0;padding:0;min-width:0;cursor:zoom-in;touch-action:manipulation;appearance:none;-webkit-appearance:none}
-.catalog-public .catalog-image-trigger>.catalog-image-zoom{position:absolute;right:7px;bottom:7px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#10243fc9;color:white;pointer-events:none}
 .catalog-photo-viewer{width:min(620px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);max-height:calc(100dvh - 24px);padding:0;border:0;border-radius:16px;background:#fff;color:#152b48;box-shadow:0 14px 48px #09172a55;overflow:auto}
 .catalog-photo-viewer::backdrop{background:#09172ad9}
 .catalog-viewer-panel{display:grid;gap:12px;padding:14px}
