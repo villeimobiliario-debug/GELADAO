@@ -264,3 +264,22 @@ test('catálogo público amplia somente fotos existentes e fecha sem alterar car
  assert.doesNotMatch(viewer,/setCart|location.href|scrollTo\(/);
  assert.match(styles,/\.catalog-viewer-media img\{[^}]*object-fit:contain/);
 });
+
+test('históricos permitem corrigir a data sem refazer a venda',()=>{
+ assert.match(app,/function SaleDateEditor\(/);
+ assert.match(app,/type="date" required max=\{historyToday\(\)\}/);
+ assert.equal((app.match(/onClick=\{\(\)=>openHistoryEdit\(o\)\}/g)||[]).length,2);
+ const save=app.slice(app.indexOf('async function saveHistoryDate('),app.indexOf('async function editSale('));
+ assert.match(save,/sb.rpc\('change_order_sale_date',\{p_order_id:order.id,p_expected_version:order.version,p_sale_date:day\}\)/);
+ assert.doesNotMatch(save,/save_order|save_balcao_checkout|print\(/);
+ assert.match(save,/setHistoryCustomDate\(day\)/);
+ assert.match(save,/setDashboardRevision/);
+ assert.match(app,/Editar produtos e pagamento/);
+ assert.match(css,/\.sale-date-editor::backdrop/);
+ const sql=readFileSync(new URL('../supabase/change_order_sale_date.sql',import.meta.url),'utf8');
+ assert.match(sql,/not private.is_staff\(\)/);
+ assert.match(sql,/p_expected_version<>v_order.version/);
+ assert.match(sql,/update public.orders set sold_at=v_sold_at,updated_at=now\(\),updated_by=v_actor,version=version\+1/);
+ assert.match(sql,/insert into public.order_events/);
+ assert.doesNotMatch(sql,/update public.products|delete from public.order_items|update public.order_payments/);
+});
