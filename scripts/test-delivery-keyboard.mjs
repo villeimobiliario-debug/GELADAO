@@ -283,3 +283,31 @@ test('históricos permitem corrigir a data sem refazer a venda',()=>{
  assert.match(sql,/insert into public.order_events/);
  assert.doesNotMatch(sql,/update public.products|delete from public.order_items|update public.order_payments/);
 });
+
+test('checkout de balcão editado informa somente a diferença e registra o total atualizado',()=>{
+ const dialog=app.slice(app.indexOf('function CounterCheckoutDialog('),app.indexOf('function SaleDateEditor('));
+ assert.match(dialog,/const differenceCents=totalCents-previousPaidCents/);
+ assert.match(dialog,/Diferença a receber/);
+ assert.match(dialog,/Não cobre novamente o valor já recebido/);
+ assert.match(dialog,/if\(editingOrder\)\{setStage\('confirm'\);return\}/);
+ assert.match(dialog,/splitMethod==='pix'&&!editingOrder&&<PixCodePanel/);
+ assert.match(app,/allowBankPix=\{!editing\} editingOrder=\{editing\}/);
+ assert.match(app,/Alterações da venda #/);
+ assert.match(app,/p_order_id:editing\?\.id\|\|null,p_expected_version:editing\?\.version\|\|null/);
+ assert.match(css,/\.counter-pay-edit-summary\{/);
+});
+test('histórico do balcão oferece exclusão administrativa por venda com proteção do fiado',()=>{
+ const history=app.slice(app.indexOf("{page==='balcao'&&<>"),app.indexOf("{page==='fiados'&&",app.indexOf("{page==='balcao'&&<>")));
+ assert.match(history,/aria-label=\{'Excluir venda '\+o.order_number\}/);
+ assert.match(history,/onClick=\{\(\)=>void excludeOrders\(\[o\]\)\}>Excluir/);
+ assert.match(history,/admin&&<button type="button" className="danger"/);
+ assert.match(history,/creditBalances.some\(c=>c.order_id===o.id&&Number\(c.paid_amount\)>0\)/);
+});
+test('alteração do total pago é autorizada apenas no checkout reconciliado do balcão',()=>{
+ const sql=readFileSync(new URL('../supabase/allow_reconciled_paid_counter_order_edits.sql',import.meta.url),'utf8');
+ assert.match(sql,/private\.save_order_internal\(p_data,p_order_id,p_expected_version,false\)/);
+ assert.match(sql,/private\.save_order_internal\(p_data,p_order_id,p_expected_version,true\)/);
+ assert.match(sql,/and not \(coalesce\(p_reconciled_balcao,false\) and v_channel='balcao'\)/);
+ assert.match(sql,/if v_sum <> v_order.total then/);
+ assert.match(sql,/revoke all on function private\.save_order_internal\(jsonb,uuid,integer,boolean\) from public,anon,authenticated,service_role/);
+});

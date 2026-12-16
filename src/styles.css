@@ -4401,3 +4401,12 @@ thead th{background:#fbfcfe}
 .sale-date-editor form>button{min-height:44px}
 .sale-date-hint{font-size:12px;line-height:1.5}
 .sale-date-error{margin:0;padding:10px;border-radius:8px;background:#fff0f1;color:#a82f40;font-size:13px;overflow-wrap:anywhere}
+
+/* Existing counter sale: distinguish the prior receipt from the new order total. */
+.counter-pay-edit-summary{padding:12px 20px;background:#fff;border-bottom:1px solid #e1eaf5;display:grid;gap:6px;flex-shrink:0}
+.counter-pay-edit-summary>div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:13px;color:#425f80}
+.counter-pay-edit-summary>div strong{font-size:15px;color:#173764;white-space:nowrap;font-variant-numeric:tabular-nums}
+.counter-pay-edit-summary>div:last-of-type{border-top:1px solid #e1eaf5;padding-top:7px}
+.counter-pay-edit-summary>div:last-of-type strong{font-size:18px;color:#164b96}
+.counter-pay-edit-summary .counter-pay-hint{margin-top:3px}
+@media(max-width:720px){.counter-pay-edit-summary{padding:10px 14px;gap:4px}.counter-history-row .actions{flex-wrap:wrap}}

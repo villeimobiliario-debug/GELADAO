@@ -316,10 +316,10 @@ function PixCodePanel({payload,error,amount,verified,onVerifiedChange,busy,confi
  </div>;
 }
 
-function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfirm,busy,externalError,customers,balances,defaultCustomerId,pixSettings,onCreateCustomer,saleRequestId,allowBankPix}:{
+function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfirm,busy,externalError,customers,balances,defaultCustomerId,pixSettings,onCreateCustomer,saleRequestId,allowBankPix,editingOrder}:{
  total:number;discount:string;onDiscountChange:(value:string)=>void;onClose:()=>void;
  onConfirm:(lines:CounterPayment[],customerId?:string,newCustomerName?:string,pixAssociation?:PixAssociation)=>Promise<void>;busy:boolean;externalError:string;
- customers:Customer[];balances:Record<string,number>;defaultCustomerId:string;pixSettings:Settings;saleRequestId:string;allowBankPix:boolean;
+ customers:Customer[];balances:Record<string,number>;defaultCustomerId:string;pixSettings:Settings;saleRequestId:string;allowBankPix:boolean;editingOrder:Order|null;
  onCreateCustomer:(name:string)=>Promise<Customer>;
 }){
  const [stage,setStage]=useState<CounterPayStage>('choose');
@@ -340,6 +340,8 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
  useEffect(()=>()=>{void pixAudioRef.current?.close().catch(()=>{})},[]);
  const dialogRef=useRef<HTMLDivElement>(null),cashRef=useRef<HTMLInputElement>(null),splitRef=useRef<HTMLInputElement>(null);
  const totalCents=Math.round(total*100);
+ const previousPaidCents=editingOrder?.payment_status==='paid'?Math.round(Number(editingOrder.total)*100):0;
+ const differenceCents=totalCents-previousPaidCents;
  const remaining=totalCents-splitLines.reduce((sum,p)=>sum+Math.round(p.amount*100),0);
  const cashCents=cashReceived.trim()?paymentCents(cashReceived):totalCents;
  const cashChange=cashCents===null?null:cashCents-totalCents;
@@ -407,7 +409,10 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
  },[stage,splitMethod,creditCustomerId]);
  const chooseMethod=(method:CounterMethod)=>{
   if(busy)return;
+  if(editingOrder&&method==='conta'){setError('Vendas já registradas não podem ser convertidas em fiado aqui.');return}
   setSelected(method);setError('');setPixVerified(false);
+  // On an edit, record the reconciled total manually; never show a QR for the full amount again.
+  if(editingOrder){setStage('confirm');return}
   if(method==='pix'){
     try{pixAudioRef.current??=new AudioContext();void pixAudioRef.current.resume().catch(()=>{})}catch{}
     setStage('pix');
@@ -422,8 +427,9 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
  };
  const addSplit=()=>{
   if(busy||!splitMethod)return;
+  if(editingOrder&&splitMethod==='conta'){setError('Não é possível converter uma venda existente em fiado.');return}
   if(splitMethod==='conta'&&!creditCustomerId){setError('Selecione um cliente cadastrado para a parcela fiada.');return}
-  if(splitMethod==='pix'&&(!splitPix.payload||!pixVerified)){setError('Confira no banco o recebimento do Pix e marque a confirmação antes de adicionar a parcela.');return}
+  if(splitMethod==='pix'&&!editingOrder&&(!splitPix.payload||!pixVerified)){setError('Confira no banco o recebimento do Pix e marque a confirmação antes de adicionar a parcela.');return}
   if(splitLines.length>=8){setError('Limite de oito parcelas por venda.');return}
   const amount=splitAmount.trim()?paymentCents(splitAmount):remaining;
   if(amount===null||amount<=0||amount>remaining){setError('Valor inválido: informe até o restante da venda.');return}
@@ -444,7 +450,10 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     if(!pixSelected||!pixMatches.some(p=>p.id===pixSelected)||!pixStartedAt){setError('Aguarde um Pix compatível ou use a confirmação manual após consultar o banco.');return}
     pixAuto.current.attempted=true;setError('');void onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}],undefined,undefined,{paymentId:pixSelected,startedAt:pixStartedAt,amountCents:totalCents,requestId:saleRequestId});return;
   }
-  if(stage==='confirm'&&selected){onConfirm([{method:selected,amount:totalCents/100,tendered_amount:null}]);return}
+  if(stage==='confirm'&&selected){
+   if(editingOrder&&selected==='conta')return;
+   onConfirm([{method:selected,amount:totalCents/100,tendered_amount:null}]);return
+  }
   if(stage==='account'){
    if(!creditCustomerId){setError('Selecione um cliente cadastrado para anotar na Conta.');return}
    onConfirm([{method:'conta',amount:totalCents/100,tendered_amount:null}],creditCustomerId);return;
@@ -506,6 +515,7 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
   }
   if(stage==='split'&&!splitMethod&&!input&&['1','2','3','4'].includes(e.key)){
    e.preventDefault();e.stopPropagation();
+   if(editingOrder&&e.key==='4')return;
    setSplitMethod(({1:'dinheiro',2:'pix',3:'cartao',4:'conta'} as Record<string,CounterMethod>)[e.key]);setPixVerified(false);setError('');
    return;
   }
@@ -515,23 +525,29 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopPropagation();if(!e.repeat)confirm()}
  };
  return <div className="counter-pay-overlay">
-  <div className={stage==='pix'?'counter-pay-dialog counter-pay-dialog-pix':'counter-pay-dialog'} role="dialog" aria-modal="true" aria-label="Finalizar venda"
+  <div className={stage==='pix'?'counter-pay-dialog counter-pay-dialog-pix':'counter-pay-dialog'} role="dialog" aria-modal="true" aria-label={editingOrder?'Salvar alterações da venda':'Finalizar venda'}
    tabIndex={-1} ref={dialogRef} onKeyDown={keys}>
-   <header className="counter-pay-header"><div><small>GELADÃO · FRENTE DE CAIXA</small><h2>Finalizar venda</h2></div>
+   <header className="counter-pay-header"><div><small>GELADÃO · FRENTE DE CAIXA</small><h2>{editingOrder?'Editar venda #'+editingOrder.order_number:'Finalizar venda'}</h2></div>
     <button type="button" aria-label="Voltar à venda" onClick={onClose} disabled={busy}>×</button></header>
-   <div className="counter-pay-total"><span>TOTAL A PAGAR</span><strong>{cash(total)}</strong></div>
+   <div className="counter-pay-total"><span>{editingOrder?'NOVO TOTAL DA VENDA':'TOTAL A PAGAR'}</span><strong>{cash(total)}</strong></div>
+   {editingOrder&&<section className="counter-pay-edit-summary" aria-label="Acerto da venda">
+    <div><span>Valor anterior ({paymentLabels[editingOrder.payment_method]||editingOrder.payment_method})</span><strong>{cash(Number(editingOrder.total))}</strong></div>
+    <div><span>Já recebido</span><strong>{cash(previousPaidCents/100)}</strong></div>
+    <div><span>{differenceCents<0?'Diferença a devolver':differenceCents>0?'Diferença a receber':'Diferença'}</span><strong>{cash(Math.abs(differenceCents)/100)}</strong></div>
+    <p className="counter-pay-hint">Confirme o acerto apenas da diferença e registre a composição do total atualizado. Não cobre novamente o valor já recebido.</p>
+   </section>}
    {stage!=='pix'&&<div className="counter-pay-discount"><label htmlFor="counter-discount">Desconto (R$)</label>
     <input id="counter-discount" type="number" min="0" step=".01" disabled={busy} value={discount}
      onChange={e=>onDiscountChange(e.target.value)}/></div>}
-   {stage==='choose'&&<section className="counter-pay-body"><h3>Forma de pagamento</h3>
+   {stage==='choose'&&<section className="counter-pay-body"><h3>{editingOrder?'Forma de pagamento do total atualizado':'Forma de pagamento'}</h3>
     <div className="counter-pay-options">
      <button type="button" onClick={()=>chooseMethod('dinheiro')}><kbd>1</kbd><span>▤</span><strong>Dinheiro</strong></button>
      <button type="button" onClick={()=>chooseMethod('pix')}><kbd>2</kbd><span>▦</span><strong>Pix</strong></button>
      <button type="button" onClick={()=>chooseMethod('cartao')}><kbd>3</kbd><span>▣</span><strong>Cartão</strong></button>
      <button type="button" onClick={startSplit}><kbd>4</kbd><span>⇄</span><strong>Dividir pagamento</strong></button>
-     <button type="button" onClick={()=>chooseMethod('conta')} className="counter-pay-account-option"><kbd>5</kbd><span>▧</span><strong>Conta — Fiado</strong><small>Buscar ou cadastrar cliente na hora</small></button>
+     {!editingOrder&&<button type="button" onClick={()=>chooseMethod('conta')} className="counter-pay-account-option"><kbd>5</kbd><span>▧</span><strong>Conta — Fiado</strong><small>Buscar ou cadastrar cliente na hora</small></button>}
     </div>
-    <p className="counter-pay-hint">Digite 1, 2, 3, 4 ou 5. Cadastre novos clientes na própria tela. Fiados não entram como recebidos.</p>
+    <p className="counter-pay-hint">{editingOrder?'Selecione a forma que corresponde ao total da venda, incluindo o valor anterior. Use pagamento dividido se houve mais de uma modalidade.':'Digite 1, 2, 3, 4 ou 5. Cadastre novos clientes na própria tela. Fiados não entram como recebidos.'}</p>
    </section>}
    {stage==='pix'&&<section className="counter-pay-body counter-pay-pix">
      <PixCodePanel payload={fullPix.payload} error={fullPix.error} amount={total}
@@ -545,9 +561,9 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
      {allowBankPix&&<button type="button" className="counter-pay-back pix-manual-link" disabled={busy||!fullPix.payload} onClick={()=>{pixAuto.current.blocked=true;setPixNeedsReview(true);if(window.confirm('Use somente se confirmou o crédito na própria conta. Esta opção não vincula um recebimento bancário à venda. Finalizar manualmente?'))void onConfirm([{method:'pix',amount:totalCents/100,tendered_amount:null}])}}>Confirmação manual</button>}
     </section>}
     {stage==='confirm'&&<section className="counter-pay-body counter-pay-ready">
-    <h3>{selected?payNames[selected]:''}</h3><p>Pagamento integral de <strong>{cash(total)}</strong></p>
-    <p className="counter-pay-hint">Confirme o recebimento antes de registrar a venda.</p>
-    <button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy}>{busy?'Salvando...':'Confirmar pagamento · Enter'}</button>
+    <h3>{selected?payNames[selected]:''}</h3><p>{editingOrder?'Total atualizado:':'Pagamento integral de'} <strong>{cash(total)}</strong></p>
+    <p className="counter-pay-hint">{editingOrder?'Confirme somente após acertar a diferença com o cliente. Será atualizado o mesmo pedido, sem gerar uma nova cobrança.':'Confirme o recebimento antes de registrar a venda.'}</p>
+    <button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy}>{busy?'Salvando...':editingOrder?'Salvar alterações · Enter':'Confirmar pagamento · Enter'}</button>
     <button type="button" className="counter-pay-back" onClick={()=>setStage('choose')} disabled={busy}>Alterar forma</button>
    </section>}
    {stage==='account'&&<section className="counter-pay-body counter-pay-account">
@@ -573,38 +589,38 @@ function CounterCheckoutDialog({total,discount,onDiscountChange,onClose,onConfir
     <button type="button" className="counter-pay-back" onClick={()=>setStage('choose')} disabled={busy}>Alterar forma</button>
    </section>}
    {stage==='split'&&<section className="counter-pay-body counter-pay-split"><h3>Dividir pagamento</h3>
-    <div className="counter-pay-remaining"><span>Restante a pagar</span><strong>{cash(Math.max(0,remaining)/100)}</strong></div>
+    <div className="counter-pay-remaining"><span>{editingOrder?'Restante a distribuir':'Restante a pagar'}</span><strong>{cash(Math.max(0,remaining)/100)}</strong></div>
     {splitLines.length>0&&<div className="counter-pay-lines">{splitLines.map((line,i)=><div key={i}>
      <span>{i+1}. {payNames[line.method]}</span><strong>{cash(line.amount)}</strong>
      <button type="button" aria-label={'Remover parcela '+(i+1)}
       onClick={()=>{setSplitLines(v=>v.filter((_,j)=>j!==i));setError('')}}>×</button>
     </div>)}</div>}
-    {remaining>0&&<div className="counter-pay-pick"><p>Próxima forma · teclas 1, 2, 3 ou 4 (Conta)</p>
-     <div>{(['dinheiro','pix','cartao','conta'] as CounterMethod[]).map((v,i)=><button key={v} type="button"
+    {remaining>0&&<div className="counter-pay-pick"><p>{editingOrder?'Próxima forma · teclas 1, 2 ou 3':'Próxima forma · teclas 1, 2, 3 ou 4 (Conta)'}</p>
+     <div>{(['dinheiro','pix','cartao','conta'] as CounterMethod[]).filter(v=>!editingOrder||v!=='conta').map((v,i)=><button key={v} type="button"
        className={v===splitMethod?'selected':''} onClick={()=>{setSplitMethod(v);setPixVerified(false);setError('')}}><kbd>{i+1}</kbd> {payNames[v]}</button>)}</div>
     </div>}
     {splitMethod&&remaining>0&&<div className="counter-pay-entry">
       <label htmlFor="counter-split-amount">Valor em {payNames[splitMethod]} (R$)</label>
       <input id="counter-split-amount" ref={splitRef} inputMode="decimal" autoComplete="off" disabled={busy}
        placeholder={cash(remaining/100)} value={splitAmount} onChange={e=>{setSplitAmount(e.target.value);setPixVerified(false);setError('')}}/>
-      {splitMethod==='dinheiro'&&<><label htmlFor="counter-split-received">Dinheiro entregue (opcional)</label>
+      {splitMethod==='dinheiro'&&!editingOrder&&<><label htmlFor="counter-split-received">Dinheiro entregue (opcional)</label>
        <input id="counter-split-received" inputMode="decimal" autoComplete="off" disabled={busy}
         placeholder="Em branco = valor exato" value={splitTendered} onChange={e=>setSplitTendered(e.target.value)}/></>}
       {splitMethod==='conta'&&<CreditCustomerPicker customers={customers} selectedId={creditCustomerId} onSelect={setCreditCustomerId} balances={balances} onCreate={onCreateCustomer} busy={busy}/>}
-      {splitMethod==='pix'&&<PixCodePanel payload={splitPix.payload} error={splitPix.error} amount={(splitPixCents||0)/100}
+      {splitMethod==='pix'&&!editingOrder&&<PixCodePanel payload={splitPix.payload} error={splitPix.error} amount={(splitPixCents||0)/100}
        verified={pixVerified} onVerifiedChange={value=>{setPixVerified(value);setError('')}} busy={busy}/>}
       <button type="button" className="counter-pay-add" onClick={addSplit}
-       disabled={busy||(splitMethod==='pix'&&(!pixVerified||!splitPix.payload))}>
-       {splitMethod==='pix'?'Recebi o Pix · Adicionar parcela':'Adicionar parcela · Enter'}
+       disabled={busy||(splitMethod==='pix'&&!editingOrder&&(!pixVerified||!splitPix.payload))}>
+       {splitMethod==='pix'&&!editingOrder?'Recebi o Pix · Adicionar parcela':'Adicionar parcela · Enter'}
       </button>
     </div>}
-    {remaining===0&&<div className="counter-pay-complete"><strong>Pagamento completo!</strong><p>Enter confirma a venda.</p></div>}
+    {remaining===0&&<div className="counter-pay-complete"><strong>{editingOrder?'Total distribuído!':'Pagamento completo!'}</strong><p>{editingOrder?'Enter salva as alterações.':'Enter confirma a venda.'}</p></div>}
     <div className="counter-pay-split-actions"><button type="button" className="counter-pay-back" disabled={busy} onClick={()=>setStage('choose')}>Voltar</button>
-     {remaining===0&&<button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy}>{busy?'Salvando...':'Finalizar · Enter'}</button>}</div>
+     {remaining===0&&<button type="button" className="counter-pay-finish" onClick={confirm} disabled={busy}>{busy?'Salvando...':editingOrder?'Salvar alterações · Enter':'Finalizar · Enter'}</button>}</div>
     <p className="counter-pay-hint">Digite a forma, o valor e Enter. Valor vazio usa o saldo restante. Backspace desfaz a última parcela.</p>
    </section>}
    {(error||externalError)&&<div className="counter-pay-error" role="alert">
-    <strong>{externalError?'Venda não registrada':'Confira o pagamento'}</strong>
+    <strong>{externalError?(editingOrder?'Alterações não salvas':'Venda não registrada'):'Confira o pagamento'}</strong>
     <span>{error||externalError}</span>
     {externalError&&<>
      {selected==='cartao'&&<small>Se você já cobrou na maquininha, não cobre novamente. Corrija o estoque e registre a venda.</small>}
@@ -1257,10 +1273,13 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     // Mantém o operador na tela de frente de caixa e prepara imediatamente a próxima venda.
     // Só reinicia depois que o banco confirma a gravação; erros preservam o carrinho.
     setPage('balcao');
-     nextCounterFocus.current=true;
+     nextCounterFocus.current=!editing;
      resetSale('balcao');
-    if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=false;
-    setNotice('Venda concluída. Pronto para a próxima venda.');
+     if(counterCustomerDetailsRef.current)counterCustomerDetailsRef.current.open=false;
+     if(editing){
+      setSaleOpen(false);
+      setNotice('Alterações da venda #'+editing.order_number+' salvas com sucesso.');
+     }else setNotice('Venda concluída. Pronto para a próxima venda.');
    }else{
      setDeliveryHistoryQuery('');setDeliveryHistoryLimit(30);
      if(editing){
@@ -1737,7 +1756,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
    {deliveryHistory.length>deliveryHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setDeliveryHistoryLimit(n=>n+30)}>Mostrar mais pedidos</button></div>}
   </section>
  </section>}
- {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card counter-history-card"><h3>Últimas vendas</h3><div className="counter-history-tools">{historyFilter}<span className="delivery-history-count">{counterHistory.length} {counterHistory.length===1?'venda':'vendas'}</span></div>{!historyLoading&&!historyError&&<HistorySalesSummary rows={counterHistory} day={historyDate} today={historyTodayDate}/>} {historyLoading?<p role="status">Carregando vendas da data...</p>:historyError?<p role="alert">Não foi possível consultar a data: {historyError} <button className="outline" type="button" onClick={()=>void refresh()}>Tentar novamente</button></p>:counterHistory.slice(0,counterHistoryLimit).map(o=><div className="line-row counter-history-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><div className="history-sale-amounts"><span className="history-sale-total"><small>Total</small><strong>{cash(Number(o.total))}</strong></span><SaleProfit order={o}/></div><div className="actions"><button onClick={()=>openHistoryEdit(o)}>Editar</button><button onClick={()=>print(o)}>Imprimir</button></div></div>)}{!historyLoading&&!historyError&&!counterHistory.length&&<p>Nenhuma venda nesta data.</p>}{counterHistory.length>counterHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setCounterHistoryLimit(n=>n+30)}>Mostrar mais vendas</button></div>}</section></>}
+ {page==='balcao'&&<><div className="toolbar"><div><h2>Vendas de balcão</h2><p>Venda rápida e reimpressão de comprovantes</p></div><button className="primary" onClick={()=>openSale('balcao')}>{pausedSalesRef.current.balcao?'Retomar venda de balcão':'+ Nova venda de balcão'}</button></div><section className="card counter-history-card"><h3>Últimas vendas</h3><div className="counter-history-tools">{historyFilter}<span className="delivery-history-count">{counterHistory.length} {counterHistory.length===1?'venda':'vendas'}</span></div>{!historyLoading&&!historyError&&<HistorySalesSummary rows={counterHistory} day={historyDate} today={historyTodayDate}/>} {historyLoading?<p role="status">Carregando vendas da data...</p>:historyError?<p role="alert">Não foi possível consultar a data: {historyError} <button className="outline" type="button" onClick={()=>void refresh()}>Tentar novamente</button></p>:counterHistory.slice(0,counterHistoryLimit).map(o=><div className="line-row counter-history-row" key={o.id}><div><b>#{o.order_number}</b><small>{fmt(o.sold_at)}</small></div><div className="history-sale-amounts"><span className="history-sale-total"><small>Total</small><strong>{cash(Number(o.total))}</strong></span><SaleProfit order={o}/></div><div className="actions"><button type="button" onClick={()=>openHistoryEdit(o)}>Editar</button><button type="button" onClick={()=>print(o)}>Imprimir</button>{admin&&<button type="button" className="danger" disabled={excludingOrders||busy||creditBalances.some(c=>c.order_id===o.id&&Number(c.paid_amount)>0)} title={creditBalances.some(c=>c.order_id===o.id&&Number(c.paid_amount)>0)?'Venda com recebimento fiado vinculado: exige conciliação':'Excluir venda '+o.order_number} aria-label={'Excluir venda '+o.order_number} onClick={()=>void excludeOrders([o])}>Excluir</button>}</div></div>)}{!historyLoading&&!historyError&&!counterHistory.length&&<p>Nenhuma venda nesta data.</p>}{counterHistory.length>counterHistoryLimit&&<div className="delivery-history-more"><button type="button" className="outline" onClick={()=>setCounterHistoryLimit(n=>n+30)}>Mostrar mais vendas</button></div>}</section></>}
  
  {page==='fiados'&&<div className="credit-page">
   <div className="credit-heading"><div><h2>Fiados · Contas de clientes</h2><p>Acompanhe compras, saldos devedores e recebimentos registrados.</p></div>
@@ -2068,7 +2087,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
     </header>
     <div className="counter-product-banner">
      <span aria-hidden="true" className="counter-product-tag">◇</span>
-     <h2>{counterPreview?.name||'PRONTO PARA NOVA VENDA'}</h2>
+     <h2>{counterPreview?.name||(editing?'EDITANDO VENDA #'+editing.order_number:'PRONTO PARA NOVA VENDA')}</h2>
     </div>
     <div className="counter-main">
      <section className="counter-terminal">
@@ -2183,7 +2202,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
       onClose={()=>{if(!busy){setCounterPaymentOpen(false);counterSearchRef.current?.focus()}}}
       onConfirm={(payments,customerId,newCustomerName,pixAssociation)=>saveSale(payments,customerId,newCustomerName,pixAssociation)} busy={busy}
       customers={customers} balances={Object.fromEntries(customers.map(c=>[c.id,creditBalances.filter(x=>x.customer_id===c.id).reduce((sum,x)=>sum+Number(x.balance),0)]))}
-      defaultCustomerId={form.customer_id} pixSettings={settings} onCreateCustomer={createCreditCustomer} saleRequestId={requestId.current} allowBankPix={!editing}
+      defaultCustomerId={form.customer_id} pixSettings={settings} onCreateCustomer={createCreditCustomer} saleRequestId={requestId.current} allowBankPix={!editing} editingOrder={editing}
       externalError={counterPaymentError}/>}
     <div className="counter-bottom-summary">
      <div className="counter-total-panel"><span>Total da venda</span><strong>{cash(total)}</strong>
