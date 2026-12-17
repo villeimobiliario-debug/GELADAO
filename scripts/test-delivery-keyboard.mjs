@@ -311,3 +311,43 @@ test('alteração do total pago é autorizada apenas no checkout reconciliado do
  assert.match(sql,/if v_sum <> v_order.total then/);
  assert.match(sql,/revoke all on function private\.save_order_internal\(jsonb,uuid,integer,boolean\) from public,anon,authenticated,service_role/);
 });
+
+test('Balcão e Delivery preservam a ordem de inclusão, inclusive ao repetir um produto',()=>{
+ const callback=(name,next)=>{
+  const block=app.slice(app.indexOf(name),app.indexOf(next,app.indexOf(name)));
+  const from=block.indexOf('setCart(lines=>{')+'setCart('.length;
+  return block.slice(from,block.indexOf('\n  });',from))+'}';
+ };
+ const counter=new Function('p','format','qty','unitPrice','return ('+callback('function addCounterProduct(', 'const subtotal=')+')');
+ const delivery=new Function('p','format','quantity','customPrice','priceFor','return ('+callback('function addProduct(', 'function prepareDeliveryProduct(')+')');
+ const products=[{id:'z',name:'Z',units_per_fardo:6},{id:'a',name:'A',units_per_fardo:6},{id:'m',name:'M',units_per_fardo:6}];
+ for(const add of [
+  (lines,p,format)=>counter(p,format,1,2)(lines),
+  (lines,p,format)=>delivery(p,format,1,undefined,()=>2)(lines)
+ ]){
+  let lines=[];
+  for(const p of products)lines=add(lines,p,'unidade');
+  lines=add(lines,products[0],'unidade');
+  lines=add(lines,products[0],'fardo');
+  assert.deepEqual(lines.map(l=>[l.product.id,l.sale_format,l.quantity]),[['z','unidade',2],['a','unidade',1],['m','unidade',1],['z','fardo',1]]);
+ }
+ assert.match(app,/<tbody>\{cart.map\(line=>/);
+ assert.match(app,/\{cart.map\(line=><div className="delivery-summary-line"/);
+ const mobile=readFileSync(new URL('../src/MobileDelivery.tsx',import.meta.url),'utf8');
+ assert.match(mobile,/p.cart.map\(l=><div className="mdv-cart-line"/);
+});
+test('sequência dos itens é persistida e consultada explicitamente na edição e no cupom',()=>{
+ const sql=readFileSync(new URL('../supabase/order_item_launch_sequence.sql',import.meta.url),'utf8');
+ assert.match(sql,/add column item_position integer/);
+ assert.match(sql,/unique \(order_id,item_position\)/);
+ assert.match(sql,/with ordinality as item\(value,ordinality\)/);
+ assert.match(sql,/order by item.ordinality/);
+ assert.match(sql,/v_format,v_factor,v_item_position/);
+ const ordered=".order('item_position',{ascending:true,nullsFirst:false}).order('id',{ascending:true})";
+ const edit=app.slice(app.indexOf('async function editSale('),app.indexOf('function addProduct('));
+ const receipt=app.slice(app.indexOf('async function printReceipt('),app.indexOf('remoteReceipt.current='));
+ assert.ok(edit.includes("sb.from('order_items').select('*').eq('order_id',o.id)"+ordered));
+ assert.ok(receipt.includes("sb.from('order_items').select('*').eq('order_id',o.id)"+ordered));
+ assert.match(receipt,/escapeHtml\(settings.store_phone\|\|''\)/);
+ assert.match(sql,/store_phone='\(85\) 99176-0621'/);
+});

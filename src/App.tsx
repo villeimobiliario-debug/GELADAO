@@ -693,7 +693,7 @@ function App(){
  const [creditPaymentAmount,setCreditPaymentAmount]=useState(''),[creditPaymentMethod,setCreditPaymentMethod]=useState<'dinheiro'|'pix'|'cartao'>('pix'),[creditPaymentNote,setCreditPaymentNote]=useState(''),[creditPaymentBusy,setCreditPaymentBusy]=useState(false),[creditPaymentError,setCreditPaymentError]=useState('');
  const [creditOrderItems,setCreditOrderItems]=useState<CreditOrderItem[]>([]),[creditOrderId,setCreditOrderId]=useState<string|null>(null),[creditItemsLoading,setCreditItemsLoading]=useState(false);
  const creditPaymentRequestId=useRef(crypto.randomUUID());
- const [settings,setSettings]=useState<Settings>({store_name:'GELADÃO',store_subtitle:'Distribuidora de Bebidas',store_phone:'',store_address:'',receipt_footer:'Obrigado pela preferência!',auto_print:false,pix_key:'',pix_receiver:'',pix_city:'',pix_key_type:'auto'});
+ const [settings,setSettings]=useState<Settings>({store_name:'GELADÃO',store_subtitle:'Distribuidora de Bebidas',store_phone:'(85) 99176-0621',store_address:'',receipt_footer:'Obrigado pela preferência!',auto_print:false,pix_key:'',pix_receiver:'',pix_city:'',pix_key_type:'auto'});
  const [dashboardRevision,setDashboardRevision]=useState(0);
  const [query,setQuery]=useState(''),[customerQuery,setCustomerQuery]=useState(''),[orderQuery,setOrderQuery]=useState('');
  const [showArchivedProducts,setShowArchivedProducts]=useState(false);
@@ -1049,7 +1049,7 @@ function App(){
  async function loadCreditItems(id:string){
   setCreditOrderId(id);setCreditOrderItems([]);setCreditItemsLoading(true);
   try{
-   const {data,error}=await sb.from('order_items').select('id,product_name,quantity,unit_price,line_total').eq('order_id',id);
+   const {data,error}=await sb.from('order_items').select('id,product_name,quantity,unit_price,line_total').eq('order_id',id).order('item_position',{ascending:true,nullsFirst:false}).order('id',{ascending:true});
    if(error)throw error;
    setCreditOrderItems((data||[]) as CreditOrderItem[]);
   }catch(err){showError(err)}
@@ -1077,7 +1077,7 @@ async function saveHistoryDate(){
   setNotice('Data da venda #'+order.order_number+' atualizada para '+day.split('-').reverse().join('/')+'.');
  }catch(err){setHistoryEditError(readableError(err))}finally{dateSaveLock.current=false;setBusy(false)}
 }
-async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a venda atual antes de editar outro pedido.');return}if(pausedSalesRef.current[o.channel]){setNotice('Existe uma venda em andamento neste PDV. Retome e finalize ou descarte antes de editar outra.');return}if(o.payment_method==='conta'||creditBalances.some(x=>x.order_id===o.id)){setNotice('Venda fiada protegida: confira as compras e recebimentos na aba Fiados.');setPage('fiados');setCreditSelectedCustomer(o.customer_id);return}setLoading(true);try{const {data,error}=await sb.from('order_items').select('*').eq('order_id',o.id);if(error)throw error;
+async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a venda atual antes de editar outro pedido.');return}if(pausedSalesRef.current[o.channel]){setNotice('Existe uma venda em andamento neste PDV. Retome e finalize ou descarte antes de editar outra.');return}if(o.payment_method==='conta'||creditBalances.some(x=>x.order_id===o.id)){setNotice('Venda fiada protegida: confira as compras e recebimentos na aba Fiados.');setPage('fiados');setCreditSelectedCustomer(o.customer_id);return}setLoading(true);try{const {data,error}=await sb.from('order_items').select('*').eq('order_id',o.id).order('item_position',{ascending:true,nullsFirst:false}).order('id',{ascending:true});if(error)throw error;
   const lines:Line[]=[];for(const item of data||[]){const p=products.find(v=>v.id===item.product_id);if(p)lines.push({product:p,quantity:Number(item.quantity),unit_price:Number(item.unit_price),sale_format:item.sale_format==='fardo'?'fardo':'unidade',units_per_fardo:Number(item.units_per_fardo||1)})}
   if(lines.length!==(data||[]).length)throw Error('Produto de algum item não está disponível no cadastro.');
   requestId.current=crypto.randomUUID();setSaleChannel(o.channel);setEditing(o);setForm({customer_id:o.customer_id||'',customer_name:o.customer_name||'',customer_phone:o.customer_phone||'',street:o.street||'',neighborhood:o.neighborhood||'',house_number:o.house_number||'',complement:o.complement||'',note:o.note||'',delivery_fee:String(o.delivery_fee),discount:String(o.discount),payment_method:o.payment_method,paid:o.payment_status==='paid',collect_on_delivery:o.collect_on_delivery||false,delivery_collection_amount:o.delivery_collection_amount==null?'':String(o.delivery_collection_amount)});setCart(lines);setProductSearch('');setCustomerSearch('');setDeliveryPendingProductId(null);setDeliveryQty('1');setDeliverySaleFormat('unidade');setDeliveryChoosingFormat(false);setDeliveryChoiceIndex(-1);setDeliveryError('');setCounterQty('1');setCounterUnitPrice('');setCounterPaymentError('');setCounterError('');setCounterChoiceIndex(-1);setCounterLastProductId(lines.length?lines[lines.length-1].product.id:null);setCounterPendingProductId(null);setCounterSaleFormat('unidade');setCounterChoosingFormat(false);setCounterPaymentOpen(false);setSaleOpen(true)
@@ -1362,7 +1362,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   let submitted=false;
   if(!remote)setNotice('Preparando cupom #'+o.order_number+' para a impressora de 80 mm...');try{
    const [{data,error},{data:paymentParts,error:payError},{data:creditSummary,error:creditError}]=await Promise.all([
-    sb.from('order_items').select('*').eq('order_id',o.id),
+    sb.from('order_items').select('*').eq('order_id',o.id).order('item_position',{ascending:true,nullsFirst:false}).order('id',{ascending:true}),
     sb.from('order_payments').select('method,amount,tendered_amount,change_amount').eq('order_id',o.id).order('sequence'),
     sb.from('credit_sale_balances').select('credit_amount,paid_amount,balance').eq('order_id',o.id).maybeSingle()
    ]);
