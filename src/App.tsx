@@ -4,6 +4,7 @@ import type {User} from '@supabase/supabase-js';
 import {supabase as sb} from './supabase';
 import StockPage from './StockPage';
 import Dashboard from './Dashboard';
+import ProductSalesReport from './ProductSalesReport';
 import MobileDelivery from './MobileDelivery';
 import CatalogAdmin from './CatalogAdmin';
 import PwaInstall from './PwaInstall';
@@ -13,7 +14,7 @@ import {PASSWORD_RECOVERY_REDIRECT,recoveryLinkError} from './authRecovery';
 import {checkoutErrorMessage,readableError} from './checkoutErrors';
 import {formatCounterPrice,parseCounterPrice} from './counterPrice';
 
-type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'catalogo'|'config';
+type Page='dashboard'|'balcao'|'delivery'|'estoque'|'fiados'|'produtos'|'clientes'|'relatorios'|'produtos-vendidos'|'catalogo'|'config';
 type Staff={user_id:string;role:'admin'|'operador';active:boolean;display_name:string};
 export type Cat={id:number;name:string;icon:string|null;active:boolean};
 export type Product={id:string;category_id:number|null;name:string;sku:string|null;barcode:string|null;unit:string;purchase_price:number;sale_price:number;track_stock:boolean;stock_qty:number;min_stock:number;active:boolean;fardo_enabled:boolean;units_per_fardo:number;fardo_sale_price:number;fardo_barcode:string|null;closed_fardos:number;loose_units:number};
@@ -67,7 +68,7 @@ type SaleDraft={
  counterPendingProductId:string|null;counterSaleFormat:SaleFormat;
  counterChoosingFormat:boolean;customerDetailsOpen:boolean;
 };
-const tabs:[Page,string,string][]=[['dashboard','Dashboard','▦'],['balcao','PDV Balcão','▤'],['delivery','PDV Delivery','▥'],['estoque','Estoque','◫'],['fiados','Fiados','▧'],['produtos','Produtos','◫'],['clientes','Clientes','♙'],['relatorios','Relatórios','▧'],['catalogo','Meu Catálogo','▣'],['config','Configurações','⚙']];
+const tabs:[Page,string,string][]=[['dashboard','Dashboard','▦'],['balcao','PDV Balcão','▤'],['delivery','PDV Delivery','▥'],['estoque','Estoque','◫'],['fiados','Fiados','▧'],['produtos','Produtos','◫'],['clientes','Clientes','♙'],['relatorios','Relatórios','▧'],['produtos-vendidos','Produtos vendidos','▥'],['catalogo','Meu Catálogo','▣'],['config','Configurações','⚙']];
 const initialForm:Form={customer_id:'',customer_name:'',customer_phone:'',street:'',neighborhood:'',house_number:'',complement:'',note:'',delivery_fee:'0',discount:'0',payment_method:'nao_informado',paid:false,collect_on_delivery:false,delivery_collection_amount:''};
 const paymentLabels:{[key:string]:string}={nao_informado:'Não informado',dinheiro:'Dinheiro',pix:'Pix',cartao:'Cartão',misto:'Misto',conta:'Conta / Fiado'};
 const cash=(n:number)=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -1726,6 +1727,7 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
  <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><PwaInstall/><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
  {page==='dashboard'&&<Dashboard revision={dashboardRevision}/>}
+ {page==='produtos-vendidos'&&<ProductSalesReport revision={dashboardRevision}/>}
   {page==='delivery'&&<section className="delivery-history-page">
   <div className="delivery-history-heading">
    <div><h2>Últimos pedidos</h2><p>Histórico de vendas do Delivery</p></div>

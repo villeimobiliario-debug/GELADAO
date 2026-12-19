@@ -1,0 +1,41 @@
+.product-sales-report .psr-period{color:var(--dash-muted);font-size:13px;font-weight:600;margin-bottom:-8px}
+.product-sales-report .psr-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.product-sales-report .psr-kpis .dash-kpi{min-height:100px;justify-content:center;padding:18px;gap:9px}
+.product-sales-report .psr-panel{padding:0;overflow:hidden}
+.product-sales-report .psr-panel .dash-panel-head{padding:19px;align-items:center}
+.product-sales-report .psr-count{color:var(--dash-muted);font-size:12px;white-space:nowrap}
+.product-sales-report .psr-scroll{overflow-x:auto;min-width:0}
+.product-sales-report .psr-table{min-width:800px;width:100%;border-collapse:collapse;font-size:13px;color:var(--dash-text);font-variant-numeric:tabular-nums}
+.product-sales-report .psr-table th,.product-sales-report .psr-table td{padding:13px 12px;border-bottom:1px solid var(--dash-border);text-align:right;background:transparent;white-space:nowrap}
+.product-sales-report .psr-table th:first-child{text-align:left;white-space:normal;padding-left:19px;min-width:180px}
+.product-sales-report .psr-table th:last-child,.product-sales-report .psr-table td:last-child{padding-right:19px}
+.product-sales-report .psr-table thead th{color:var(--dash-muted);font-size:12px;background:#101f35;font-weight:700}
+.product-sales-report .psr-table thead th[aria-sort]{color:var(--dash-blue)}
+.product-sales-report .psr-table tbody tr:hover{background:#1b3454}
+.product-sales-report .psr-table tbody th{font-weight:650}
+.product-sales-report .psr-item{display:flex;align-items:center;gap:11px;min-width:0;overflow-wrap:anywhere}
+.product-sales-report .psr-photo{width:44px;height:44px;flex:0 0 44px;border-radius:9px;background:#233b5b;color:var(--dash-muted);display:grid;place-items:center;overflow:hidden}
+.product-sales-report .psr-photo img{width:100%;height:100%;object-fit:contain;background:#f7f9fd}
+.product-sales-report .psr-table tfoot{background:#102139}
+.product-sales-report .psr-table tfoot th,.product-sales-report .psr-table tfoot td{font-weight:800;border-bottom:0;padding-top:17px;padding-bottom:17px}
+.product-sales-report .positive,.product-sales-report .dash-kpi-value.positive{color:var(--dash-green);font-weight:750}
+.product-sales-report .negative,.product-sales-report .dash-kpi-value.negative{color:var(--dash-red);font-weight:750}
+.product-sales-report .psr-panel>.dash-empty{padding:26px 18px;text-align:center}
+@media(max-width:720px){
+ .product-sales-report .dash-top{flex-wrap:wrap}
+ .product-sales-report .psr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .product-sales-report .psr-kpis .dash-kpi{grid-column:auto;min-height:85px;padding:12px}
+ .product-sales-report .psr-panel .dash-panel-head{padding:15px}
+ .product-sales-report .psr-count{display:none}
+ .product-sales-report .psr-table{min-width:0;display:block}
+ .product-sales-report .psr-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .product-sales-report .psr-table tbody,.product-sales-report .psr-table tfoot{display:block}
+ .product-sales-report .psr-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 15px;gap:9px 14px;border-top:1px solid var(--dash-border)}
+ .product-sales-report .psr-table tr th:first-child{grid-column:1/-1;min-width:0;padding:0 0 5px;text-align:left}
+ .product-sales-report .psr-table tr th,.product-sales-report .psr-table tr td{display:block;border:0;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+ .product-sales-report .psr-table tr td:last-child{padding:0}
+ .product-sales-report .psr-table tr td::before{content:attr(data-label);display:block;margin-bottom:3px;color:var(--dash-muted);font-size:11px;font-weight:600}
+ .product-sales-report .psr-table tr td{font-weight:700}
+}
+/* Keep the additional destination reachable on shorter screens. */
+.sidebar nav{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
