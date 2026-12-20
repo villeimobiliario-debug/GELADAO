@@ -5,6 +5,7 @@ import {supabase as sb} from './supabase';
 import StockPage from './StockPage';
 import Dashboard from './Dashboard';
 import ProductSalesReport from './ProductSalesReport';
+import {readAppearance,saveAppearance} from './appearance';
 import MobileDelivery from './MobileDelivery';
 import CatalogAdmin from './CatalogAdmin';
 import PwaInstall from './PwaInstall';
@@ -655,6 +656,8 @@ function SaleDateEditor({order,day,setDay,busy,error,onClose,onSave,onEdit}:{ord
 }
 
 function App(){
+ const [appearance,setAppearance]=useState(readAppearance);
+ useEffect(()=>saveAppearance(appearance),[appearance]);
  const [user,setUser]=useState<User|null>(null),[authReady,setAuthReady]=useState(false);
  const [mobileDelivery,setMobileDelivery]=useState(()=>window.matchMedia('(max-width: 720px), (pointer: coarse) and (max-width: 1000px)').matches);
  useEffect(()=>{
@@ -1722,9 +1725,10 @@ async function editSale(o:Order){if(busy)return;if(saleOpen){setNotice('Pause a 
   {notice&&<p className="notice" role="status">{notice}</p>}<small>Acesso exclusivo a usuários autorizados. Não há cadastro público.</small>
  </form></main>;
  if(!staff?.active)return <main className="auth-shell"><section className="card login"><div className="login-logo">G</div><h2>Cadastro aguardando autorização</h2><p>Seu login existe, mas seu perfil ainda não foi habilitado como operador ou administrador do GELADÃO.</p><p>Peça ao administrador que vincule seu usuário no painel seguro do Supabase.</p><div className="actions"><button className="primary" onClick={()=>void loadStaff(user.id)}>Verificar autorização</button><button className="outline" onClick={()=>void logout()}>Sair</button></div></section></main>;
- return <div className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.filter(([id])=>id!=='catalogo'||admin).map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>navigatePage(id)}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
+ return <div data-theme={appearance} className={'app'+((saleOpen||newProduct||newCustomer)?' mobile-overlay-open':'')}><aside className={'sidebar '+(menu?'wide':'')+(mobile?' mobileopen':'')} onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><div className="brand"><b>G</b>{(menu||mobile)&&<strong>GELADÃO</strong>}</div><nav>{tabs.filter(([id])=>id!=='catalogo'||admin).map(([id,title,icon])=><button key={id} title={title} className={page===id?'selected':''} onClick={()=>navigatePage(id)}><span>{icon}</span>{(menu||mobile)&&<label>{title}</label>}</button>)}</nav><div className="sidebottom"><button title="Sair" onClick={()=>void logout()}><span>⇥</span>{(menu||mobile)&&<label>Sair</label>}</button></div></aside>
  {mobile&&<button type="button" className="mobile-drawer-backdrop" aria-label="Fechar menu" onClick={()=>setMobile(false)}/>}
- <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><PwaInstall/><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
+ <main className="main"><header><div className="headtitle"><button type="button" className="mobiletoggle" aria-label={mobile?'Fechar menu':'Abrir menu'} aria-expanded={mobile} onClick={()=>setMobile(x=>!x)}>☰</button><div><small>GELADÃO / SISTEMA PDV</small><h1>{tabs.find(t=>t[0]===page)?.[1]}</h1></div></div><div className="headright"><button type="button" className="outline appearance-toggle" aria-label={appearance==='light'?'Ativar modo escuro no Dashboard e Produtos vendidos':'Ativar modo claro'} title={appearance==='light'?'Ativar modo escuro nos painéis de análise':'Ativar modo claro'} onClick={()=>setAppearance(v=>v==='light'?'dark':'light')}>
+ <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{appearance==='light'?<><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></>:<path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z"/>}</svg><span>{appearance==='light'?'Modo claro':'Modo escuro'}</span></button><PwaInstall/><span className="userchip">{staff.display_name||user.email} · {staff.role}</span><button className="outline" onClick={()=>void refresh()} disabled={loading}>↻ Atualizar</button></div></header>
  {notice&&<div className="notice" role="alert">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
  {page==='dashboard'&&<Dashboard revision={dashboardRevision}/>}
  {page==='produtos-vendidos'&&<ProductSalesReport revision={dashboardRevision}/>}
